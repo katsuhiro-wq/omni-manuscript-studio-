@@ -1,0 +1,121 @@
+# OmniManuscript Studio (OMS) — 開発進捗レポート
+
+## 1. プロジェクト概要
+- **プロジェクト名**: OmniManuscript Studio (OMS)
+- **ターゲット**: Google AI Challenge 2026
+- **リポジトリ**: `https://github.com/katsuhiro-wq/omni-manuscript-studio-`
+- **概要**: 学術論文・技術白書・法的準備書面の執筆において、未発表データ・研究知財を厳格に保護しつつ、引用クレームの一次資料（PubMed/Crossref/判例）双方向ファクトチェック、図表（Figure）の視覚OCR照合、自動ナンバリング再計算、および高解像度図表内包のWord（.docx）/HTML/Markdown出力を一貫提供する統合オーサリング＆エビデンス監査エンジン。
+
+---
+
+## 2. 本日完了した主要開発マイルストーン
+
+### ① 3大ドメイン・プリセット＆日英対訳オーサリング基盤
+- **医療・臨床AI (Medical/Clinical AI)**: シャント音響解析と血管狭窄スクリーニング（STARD/TRIPOD規定監査、AMA第11版引用準拠）。
+- **AI・機械学習 (AI/ML Benchmarks)**: 視覚言語モデル（DocVQA）ベンチマーク論文（NeurIPS/ICLRスタイル、ArXiv/DOI引用照合）。
+- **法務・特許 (Legal/Patent Compliance)**: 生成AI学習データとフェアユース判例準備書面（Bluebookスタイル、連邦裁判所提出基準）。
+- **リアルタイム表示切替**:
+  - `🌐 日英対訳`: 左右2カラムで英文と和文対訳をパラレル編集。
+  - `🇺🇸 英文のみ`: 海外ジャーナル投稿原稿の集中執筆。
+  - `🇯🇵 和文のみ`: 国内学会・国内準備書面の推敲。
+  - `👁️ 図表プレビュー`: 本文中に埋め込まれた図表やマークダウン、引用番号が論文誌風にレンダリングされるリアルタイム閲覧モード。
+
+### ② 厳格な研究知財・未発表データの保護アーキテクチャ
+- **ゼロデータ初期化**: 実研究（シャント音響研究等）の臨床画像や患者生データは初期状態で完全ゼロ件（0バイト）。
+- **安全なデモ用合成図表生成 (`create_synthetic_demo_figure`)**: 研究知財を含まないMatplotlib生成の非臨床ダミーROC曲線/ベンチマークグラフをオンデマンドで生成。
+- **個別図表の完全消去 (`delete_figure`)**: 不要になった図表をディスク上の実画像ファイルごと即座に抹消し、残存図表の番号（Figure 1, Figure 2...）を自動再採番。
+- **一括全消去 (`clear_all_figures`)**: アップロードされた全画像ファイルとメタデータを一括で完全消去し、いつでもクリーンな初期状態に復帰可能。
+
+### ③ 図表（Figure）の本文統合執筆環境
+- **ワンクリック本文挿入 (`🖼️ 図表挿入`)**:
+  - 各セクションカードのツールバー、および図表インスペクターの双方から呼び出し可能。
+  - モーダルで図表を選択すると、指定セクションのカーソル位置・末尾に Markdown 画像記法とキャプション（`![Figure 1: Title](url)` + `*Figure 1. Caption*`）を英文・和文の両方に自動挿入。
+- **マルチモーダル視覚照合 (Gemini 1.5 Flash Vision)**:
+  - グラフ画像内の数値（AUC、感度、特異度等）をOCR解析し、Resultsセクションの記述と突合して不整合を検知。
+
+### ④ 万全の4系統エクスポートシステム
+1. **📝 Word原稿 (`.docx`) 直接ダウンロード**:
+   - `python-docx` エンジンにより、登録された図表画像を高解像度インライン画像としてWord内部に完全埋め込み。
+   - タイトル、日英対訳セクション、キャプション（Figure Legend）、およびAMA第11版スタイルの参考文献リストを標準学術マージン（1インチ）で自動レイアウト。
+   - 外部変換ツールを使わず、共同研究者や投稿先へ直接送付可能。
+2. **🖼️ 図表入り論文HTML (印刷・PDF保存可)**:
+   - 全図表画像を Base64 データURIとしてHTML内部にインライン包含。
+   - 外部サーバーに接続できないオフライン環境でも画像抜けせず、ブラウザの印刷機能（Ctrl+P / ⌘P）から論文PDFを直接発行可能。
+3. **📄 Markdown原稿 (`.md`) ダウンロード**:
+   - 本文埋め込みに加え、文末に `## Figures and Tables` セクションを自動付与したポータブルな標準テキスト。
+4. **🛡️ エビデンス監査証明書 (Evidence Grounding Certificate)**:
+   - 全引用文献のファクトチェック所見、SHA-256ハッシュID、検証タイムスタンプを明記した印刷対応の証明書を発行。
+
+### ⑤ 外部文献APIリアルタイム連携
+- **NCBI PubMed (E-utilities)**: PMID指定による実時間書誌メタデータ（著者・タイトル・ジャーナル・DOI）の自動取得およびキーワード検索。
+- **Crossref API**: DOIからのメタデータ自動取得と引用情報補完。
+- **Vancouver/AMA 引用番号自動ソート**: 本文の出現順序に合わせて引用番号（`[1]`, `[2]`...）と参考文献リストを自動整合。
+
+### ⑥ GitHub リモートリポジトリ開設・初期プッシュ完了
+- ローカルリポジトリを初期化し、GitHubアカウント（`katsuhiro-wq`）に新設した `omni-manuscript-studio-` へ全ソースコード・設定ファイルをプッシュ完了。
+
+---
+
+## 3. システムアーキテクチャ
+
+```mermaid
+flowchart TD
+    subgraph UI ["フロントエンド (Bilingual Studio UI)"]
+        A["日英対訳エディタ<br>(Markdown / Preview)"]
+        B["図表インスペクター<br>(Upload / Clear / Insert)"]
+        C["文献照合パネル<br>(PubMed / Crossref)"]
+        D["エクスポートメニュー<br>(Word / HTML / MD / Cert)"]
+    end
+
+    subgraph Backend ["バックエンド (Flask Application Server)"]
+        E["manuscript_bp / upload_bp"]
+        F["FigureService<br>(Image storage & IP Privacy)"]
+        G["CitationChecker<br>(Regex Parser & Sequence Sorter)"]
+        H["GeminiService<br>(Claim Extraction & Grounding)"]
+        I["ExportService<br>(python-docx / Base64 HTML Engine)"]
+    end
+
+    subgraph External ["外部API & クラウド連携"]
+        J["Google Gemini 1.5 Flash<br>(BYOK Zero-Trust REST API)"]
+        K["NCBI PubMed E-utilities"]
+        L["Crossref DOI REST API"]
+        M["GitHub Repository<br>(katsuhiro-wq/omni-manuscript-studio-)"]
+    end
+
+    A --> E
+    B --> F
+    C --> G
+    D --> I
+    F --> H
+    G --> H
+    H --> J
+    C --> K
+    C --> L
+    Backend --> M
+```
+
+---
+
+## 4. 検証・テスト結果サマリー
+
+| テスト項目 | 検証内容 | 結果 | 判定 |
+| :--- | :--- | :--- | :---: |
+| **知財保護検証** | 実画像パージ確認、初期uploadsディレクトリ容量 | 0 files (0 bytes) | **合格** |
+| **図表削除API** | `POST /api/figures/delete` による実ファイル削除と再採番 | 正常削除・Figure番号自動更新 | **合格** |
+| **図表一括全消去** | `POST /api/figures/clear` によるクリーン初期化 | 全画像消去・登録リスト空 | **合格** |
+| **本文挿入機能** | `openInsertFigureModal` からセクションへのマークダウン挿入 | 英文・和文欄への自動反映 | **合格** |
+| **リアルタイムプレビュー** | `viewModePreview` による画像・引用レンダリング | インライン画像・引用表示確認 | **合格** |
+| **Wordエクスポート** | `/api/export/docx` による `.docx` 生成と中身検証 | インライン画像2件・AMA文献正常 | **合格** |
+| **HTMLエクスポート** | `/api/export/html` による Base64 画像内包確認 | `data:image/png;base64` 包含確認 | **合格** |
+| **GitHub連携** | `git push -u origin main` によるリモート同期 | 全75オブジェクト正常プッシュ | **合格** |
+
+---
+
+## 5. 今後のタスク・ロードマップ
+1. **GitHub README / デモ資料の整備**:
+   - GIFアニメーションや操作手順スクリーンショットの追加。
+   - Google AI Challenge 2026 提出要件（ビデオ pitch、アーキテクチャ解説）の整備。
+2. **Google Cloud Run 公開デプロイ**:
+   - 既存の [Dockerfile](file:///Users/katsuhiro/omni-manuscript-studio/Dockerfile) を使用した Cloud Run デプロイとパブリックアクセスURLの発行。
+3. **審査員向けデモ動画シナリオ（3分ピッチ）の策定**:
+   - 「ハルシネーションと知財漏洩を防止する学術論文AIエージェント」としての訴求ストーリー構築。

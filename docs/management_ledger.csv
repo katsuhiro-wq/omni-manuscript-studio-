@@ -1,0 +1,8 @@
+管理番号,日付,GitHubコミットID,作業カテゴリ,マイルストーン・作業経緯,対象ファイル・モジュール,検証結果,ステータス
+OMS-001,2026-10-25,f8ee0c1,基盤構築＆知財保護,OmniManuscript Studio (OMS) フル基盤構築（3大分野プリセット・双方向引用照合・PubMed/Crossref連携・AMA自動ソート）,"app/main.py, app/services/*, app/routes/*",動作検証完了 (HTTP 200),完了
+OMS-002,2026-10-25,f8ee0c1,プライバシー＆知財保護,実研究画像（シャント研究等）の完全パージおよび図表個別削除・一括全消去機能の実装,"app/services/figure_service.py, app/routes/upload.py",uploads内 0件確認・自動再採番確認,完了
+OMS-003,2026-10-25,6b20c2d,図表統合オーサリング,本文への図表ワンクリック挿入（Markdown+キャプション）およびエディタ上のリアルタイム「図表プレビュー」モード新設,"app/static/js/app.js, app/templates/index.html",インラインレンダリング確認,完了
+OMS-004,2026-10-25,6b20c2d,エクスポート拡張,Base64インライン画像埋め込みによる自己完結型HTML論文エクスポートおよびMarkdown出力機能の実装,"app/services/export_service.py, app/routes/export.py",Base64包含・印刷プレビュー確認,完了
+OMS-005,2026-10-25,1af4984,エクスポート拡張,高解像度インライン図表およびAMAスタイル参考文献リスト内包のWord原稿（.docx）直接ダウンロード機能の実装,"app/services/export_service.py, app/routes/export.py, app/templates/index.html",インライン画像2件・段落構造確認,完了
+OMS-006,2026-10-25,1af4984,バージョン管理,GitHubリモートリポジトリ（katsuhiro-wq/omni-manuscript-studio-）開設および初期コード一括プッシュ完了,Git Repository (remote: origin),全75オブジェクト同期確認,完了
+OMS-007,2026-10-25,2bbb951,進捗管理・ドキュメント,開発進捗レポート（progress_report.md）および履歴管理票（management_ledger.csv）の策定・記録,"docs/progress_report.md, docs/management_ledger.csv",ローカル生成およびGit追跡確認,完了
