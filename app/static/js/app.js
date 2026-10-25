@@ -144,26 +144,57 @@ async function onDomainChange(domainId) {
 function setViewMode(mode) {
   currentViewMode = mode;
   document.querySelectorAll(".segment-btn").forEach(b => b.classList.remove("active"));
-  if (mode === "bilingual") document.getElementById("viewModeBilingual").classList.add("active");
-  if (mode === "en") document.getElementById("viewModeEn").classList.add("active");
-  if (mode === "ja") document.getElementById("viewModeJa").classList.add("active");
+  if (mode === "bilingual") document.getElementById("viewModeBilingual")?.classList.add("active");
+  if (mode === "en") document.getElementById("viewModeEn")?.classList.add("active");
+  if (mode === "ja") document.getElementById("viewModeJa")?.classList.add("active");
+  if (mode === "preview") document.getElementById("viewModePreview")?.classList.add("active");
 
   const titleJaCol = document.getElementById("titleJaColumn");
   const titleContainer = document.getElementById("titleContainerBilingual");
   if (mode === "en") {
-    titleJaCol.style.display = "none";
-    titleContainer.style.gridTemplateColumns = "1fr";
+    if (titleJaCol) titleJaCol.style.display = "none";
+    if (titleContainer) titleContainer.style.gridTemplateColumns = "1fr";
   } else if (mode === "ja") {
-    titleJaCol.style.display = "flex";
-    titleContainer.style.gridTemplateColumns = "1fr";
-    document.getElementById("manuscriptTitleInput").parentElement.style.display = "none";
+    if (titleJaCol) titleJaCol.style.display = "flex";
+    if (titleContainer) titleContainer.style.gridTemplateColumns = "1fr";
+    const enTitleWrapper = document.getElementById("manuscriptTitleInput")?.parentElement;
+    if (enTitleWrapper) enTitleWrapper.style.display = "none";
   } else {
-    titleJaCol.style.display = "flex";
-    document.getElementById("manuscriptTitleInput").parentElement.style.display = "flex";
-    titleContainer.style.gridTemplateColumns = "1fr 1fr";
+    if (titleJaCol) titleJaCol.style.display = "flex";
+    const enTitleWrapper = document.getElementById("manuscriptTitleInput")?.parentElement;
+    if (enTitleWrapper) enTitleWrapper.style.display = "flex";
+    if (titleContainer) titleContainer.style.gridTemplateColumns = "1fr 1fr";
   }
 
   renderManuscriptEditor();
+}
+
+// Markdown to HTML renderer for Visual Live Preview
+function formatMarkdownToHtml(text) {
+  if (!text) return "<span style='color:#999; font-style:italic;'>（本文未入力）</span>";
+  let html = escapeHtml(text);
+
+  // Markdown Images: ![alt](url) -> <div class="preview-figure-box">...</div>
+  html = html.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (match, alt, url) => {
+    return `<div style="text-align:center; margin:16px 0; background:#f8f9fa; border:1px solid #dadce0; border-radius:8px; padding:12px; box-shadow:0 1px 3px rgba(0,0,0,0.05);">
+      <img src="${url}" alt="${alt}" style="max-width:100%; max-height:300px; object-fit:contain; border-radius:4px;">
+      <div style="font-size:12px; font-weight:600; color:#3c4043; margin-top:8px;">${alt}</div>
+    </div>`;
+  });
+
+  // Citations: [1], [2-4], [5]
+  html = html.replace(/\[(\d+(?:[–\-,\s]+\d+)*)\]/g, '<span style="color:#1a73e8; font-weight:700; background:#e8f0fe; padding:2px 5px; border-radius:4px; font-size:11.5px;">[$1]</span>');
+
+  // Bold: **text**
+  html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+
+  // Italic: *text*
+  html = html.replace(/\*([^*]+)\*/g, '<em style="color:#555;">$1</em>');
+
+  // Paragraphs
+  html = html.split(/\n\s*\n/).map(p => `<p style="margin-bottom:10px; line-height:1.7;">${p.replace(/\n/g, '<br>')}</p>`).join('');
+
+  return html;
 }
 
 // Data Fetching
@@ -204,7 +235,26 @@ function renderManuscriptEditor() {
     card.id = `card-${sec.id}`;
 
     let bodyHtml = "";
-    if (currentViewMode === "bilingual") {
+    if (currentViewMode === "preview") {
+      bodyHtml = `
+        <div style="background:#ffffff; border:1px solid #e8eaed; border-radius:6px; padding:18px; margin-top:6px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+            <span style="font-size:11px; font-weight:700; color:#1a73e8; text-transform:uppercase;">🇺🇸 English Rendered View</span>
+          </div>
+          <div style="font-size:13.5px; color:#202124; line-height:1.7;">
+            ${formatMarkdownToHtml(sec.text || '')}
+          </div>
+          ${sec.text_ja ? `
+            <div style="margin-top:18px; padding-top:14px; border-top:1px dashed #dadce0;">
+              <span style="font-size:11px; font-weight:700; color:#137333; text-transform:uppercase;">🇯🇵 日本語対訳 レンダリング</span>
+              <div style="font-size:13.5px; color:#202124; line-height:1.7; margin-top:6px;">
+                ${formatMarkdownToHtml(sec.text_ja || '')}
+              </div>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    } else if (currentViewMode === "bilingual") {
       bodyHtml = `
         <div class="bilingual-grid">
           <div class="lang-column">
@@ -239,6 +289,7 @@ function renderManuscriptEditor() {
           <span>📄</span> ${escapeHtml(sec.heading)}
         </div>
         <div class="section-tools">
+          <button class="btn btn-outline btn-sm" onclick="openInsertFigureModal('${sec.id}')" title="このセクションに図表（Figure）を挿入">🖼️ 図表挿入</button>
           <button class="btn btn-outline btn-sm" onclick="refineSection('${sec.id}', 'ama_polish')" title="格調高い学術スタイルに推敲">✨ 学術推敲</button>
           <button class="btn btn-outline btn-sm" onclick="refineSection('${sec.id}', 'concise')" title="意味を保ったまま英文を約20%簡潔化">✂️ 20%簡潔化</button>
           <button class="btn btn-outline btn-sm" onclick="refineSection('${sec.id}', 'tripod_audit')" title="再現性・報告規定チェック">📊 規定監査</button>
@@ -500,9 +551,14 @@ async function renderFiguresInspector(container) {
         <div id="fig-audit-result-${fig.id}" style="margin-top:8px;"></div>
 
         <div style="margin-top:12px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-          <button class="btn btn-primary btn-sm" onclick="auditFigureLive('${fig.id}', '${escapeHtml(fig.number)}')">
-            🔍 図中の数値とResults本文の整合性を照合 (Gemini Vision)
-          </button>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <button class="btn btn-primary btn-sm" onclick="auditFigureLive('${fig.id}', '${escapeHtml(fig.number)}')">
+              🔍 整合性照合 (Gemini Vision)
+            </button>
+            <button class="btn btn-outline btn-sm" style="color:#1a73e8; border-color:#c5d9f8;" onclick="openInsertFigureModal()">
+              📋 本文に挿入
+            </button>
+          </div>
           <button class="btn btn-outline btn-sm" style="color:#d93025; border-color:#fad2cf;" onclick="deleteFigure('${fig.id}', '${escapeHtml(fig.title || fig.number)}')">
             🗑️ この図表を削除
           </button>
@@ -1177,4 +1233,103 @@ function escapeHtml(str) {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#039;");
+}
+
+// Figure Insertion Modal & Helpers
+let currentTargetSectionId = null;
+
+async function openInsertFigureModal(sectionId = null) {
+  currentTargetSectionId = sectionId;
+  const modal = document.getElementById("insertFigureModal");
+  const listContainer = document.getElementById("insertFigureListContainer");
+  if (!modal || !listContainer) return;
+
+  listContainer.innerHTML = `<div style="font-size:12px; color:#666; padding:12px;"><span class="spinner" style="border-top-color:#1a73e8;"></span> 登録済み図表を読み込み中...</div>`;
+  modal.classList.remove("hidden");
+
+  try {
+    const res = await fetch("/api/figures");
+    const figures = await res.json();
+
+    if (!figures || figures.length === 0) {
+      listContainer.innerHTML = `
+        <div style="background:#f8f9fa; border:1px dashed #dadce0; border-radius:8px; padding:24px; text-align:center; color:#5f6368; font-size:12.5px;">
+          <div style="font-size:26px; margin-bottom:8px;">🖼️</div>
+          <strong>利用可能な図表がまだ登録されていません</strong>
+          <p style="margin-top:6px; line-height:1.5;">右側パネルの「🖼️ 図表・画像照合」タブからお好みの画像をアップロードするか、<br>「🧪 テスト用合成ダミー図表を生成」をクリックして図表を作成してください。</p>
+        </div>
+      `;
+      return;
+    }
+
+    listContainer.innerHTML = "";
+    figures.forEach(fig => {
+      const item = document.createElement("div");
+      item.style = "display:flex; gap:12px; align-items:center; background:#ffffff; border:1px solid #dadce0; border-radius:8px; padding:12px; margin-bottom:10px; cursor:pointer; transition:all 0.15s ease; box-shadow:0 1px 2px rgba(0,0,0,0.04);";
+      item.onmouseover = () => { item.style.borderColor = "#1a73e8"; item.style.background = "#f8fafd"; };
+      item.onmouseout = () => { item.style.borderColor = "#dadce0"; item.style.background = "#ffffff"; };
+      item.onclick = () => insertFigureIntoSection(fig, currentTargetSectionId);
+
+      item.innerHTML = `
+        <div style="width:80px; height:60px; background:#f1f3f4; border:1px solid #e0e0e0; border-radius:4px; display:flex; align-items:center; justify-content:center; overflow:hidden; flex-shrink:0;">
+          <img src="${fig.url}" style="max-width:100%; max-height:100%; object-fit:contain;" alt="${escapeHtml(fig.title)}">
+        </div>
+        <div style="flex:1;">
+          <div style="font-weight:700; font-size:13.5px; color:#1a73e8;">${escapeHtml(fig.number || 'Figure')} — ${escapeHtml(fig.title || '')}</div>
+          <div style="font-size:11.5px; color:#5f6368; line-height:1.4; margin-top:3px;">${escapeHtml(fig.caption || 'キャプションなし')}</div>
+        </div>
+        <button class="btn btn-primary btn-sm" style="pointer-events:none; white-space:nowrap;">本文に挿入 ↵</button>
+      `;
+      listContainer.appendChild(item);
+    });
+  } catch (err) {
+    listContainer.innerHTML = `<div style="color:red; font-size:12px; padding:10px;">図表一覧の取得エラー: ${escapeHtml(err.message)}</div>`;
+  }
+}
+
+function closeInsertFigureModal() {
+  const modal = document.getElementById("insertFigureModal");
+  if (modal) modal.classList.add("hidden");
+  currentTargetSectionId = null;
+}
+
+function insertFigureIntoSection(fig, sectionId) {
+  // If sectionId is not specified, select Results section or first section
+  if (!sectionId && manuscriptData && manuscriptData.sections) {
+    const resSec = manuscriptData.sections.find(s => s.id.toLowerCase().includes("result") || s.heading.toLowerCase().includes("result"));
+    sectionId = resSec ? resSec.id : manuscriptData.sections[0].id;
+  }
+
+  const enTextarea = document.getElementById(`textarea-en-${sectionId}`);
+  const jaTextarea = document.getElementById(`textarea-ja-${sectionId}`);
+
+  const mdSnippetEn = `\n\n![${fig.number || 'Figure'}: ${fig.title || ''}](${fig.url})\n*${fig.number || 'Figure'}. ${fig.caption || fig.title || ''}*\n`;
+  const mdSnippetJa = `\n\n![${fig.number || 'Figure'}: ${fig.title || ''}](${fig.url})\n*${fig.number || 'Figure'}. ${fig.caption || fig.title || ''}*\n`;
+
+  if (enTextarea) {
+    enTextarea.value += mdSnippetEn;
+  }
+  if (jaTextarea) {
+    jaTextarea.value += mdSnippetJa;
+  }
+
+  // Update in-memory manuscriptData
+  if (manuscriptData && manuscriptData.sections) {
+    const secObj = manuscriptData.sections.find(s => s.id === sectionId);
+    if (secObj) {
+      secObj.text = (secObj.text || '') + mdSnippetEn;
+      if (secObj.text_ja !== undefined) {
+        secObj.text_ja = (secObj.text_ja || '') + mdSnippetJa;
+      }
+    }
+  }
+
+  markUnsaved();
+  closeInsertFigureModal();
+
+  if (currentViewMode === "preview") {
+    renderManuscriptEditor();
+  }
+
+  alert(`図表『${fig.number || 'Figure'}』を ${sectionId} セクションに挿入しました！\n「👁️ 図表プレビュー」タブで確認し、「💾 原稿を保存」で変更を確定できます。`);
 }

@@ -3,9 +3,10 @@
 import json
 from flask import Blueprint, jsonify, request, Response
 from app.services.export_service import ExportService
+from app.services.figure_service import FigureService
 from app.services.pubmed_service import PubMedService
 from app.services.citation_checker import CitationChecker
-from app.routes.manuscript import get_current_manuscript, get_current_references
+from app.routes.manuscript import get_current_manuscript, get_current_references, get_current_domain_id
 
 export_bp = Blueprint("export", __name__)
 
@@ -14,8 +15,10 @@ def export_markdown():
     mode = request.args.get("mode", "bilingual")
     doc = get_current_manuscript()
     refs = get_current_references()
+    domain_id = get_current_domain_id()
+    figs = FigureService.get_figures(domain_id)
     
-    md_content = ExportService.generate_markdown(doc, refs, mode=mode)
+    md_content = ExportService.generate_markdown(doc, refs, figures=figs, mode=mode)
     filename = "manuscript_verified.md"
     
     return Response(
@@ -23,6 +26,18 @@ def export_markdown():
         mimetype="text/markdown",
         headers={"Content-Disposition": f"attachment; filename={filename}"}
     )
+
+@export_bp.route("/api/export/html", methods=["GET"])
+def export_html():
+    """Renders complete standalone academic paper with inline Base64 figures."""
+    mode = request.args.get("mode", "bilingual")
+    doc = get_current_manuscript()
+    refs = get_current_references()
+    domain_id = get_current_domain_id()
+    figs = FigureService.get_figures(domain_id)
+    
+    html_content = ExportService.generate_manuscript_html(doc, refs, figures=figs, mode=mode)
+    return Response(html_content, mimetype="text/html")
 
 @export_bp.route("/api/export/certificate", methods=["GET"])
 def export_certificate():

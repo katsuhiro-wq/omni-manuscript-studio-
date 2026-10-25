@@ -1,8 +1,29 @@
 """Export and Audit Certification Engine for OmniManuscript Studio."""
 
+import os
 import time
+import base64
 import hashlib
+from pathlib import Path
 from typing import Dict, Any, List
+import config
+
+def get_figure_base64(filename: str) -> str:
+    """Reads image file from uploads and encodes as data:image/png;base64,... URI."""
+    uploads_dir = config.STORAGE_DIR / "uploads"
+    filepath = uploads_dir / filename
+    if filepath.exists():
+        try:
+            with open(filepath, "rb") as f:
+                data = base64.b64encode(f.read()).decode("utf-8")
+                ext = filepath.suffix.lower().lstrip(".")
+                mime = f"image/{ext}" if ext in ("png", "jpeg", "jpg", "webp", "gif") else "image/png"
+                if mime == "image/jpg":
+                    mime = "image/jpeg"
+                return f"data:{mime};base64,{data}"
+        except Exception:
+            pass
+    return ""
 
 class ExportService:
     @staticmethod
@@ -29,8 +50,9 @@ class ExportService:
         return f"{index}. {authors_str}. {title}. {citation_core}".strip()
 
     @classmethod
-    def generate_markdown(cls, doc: Dict[str, Any], refs: List[Dict[str, Any]], mode: str = "bilingual") -> str:
-        """Generates a complete academic manuscript in Markdown format."""
+    def generate_markdown(cls, doc: Dict[str, Any], refs: List[Dict[str, Any]], figures: List[Dict[str, Any]] = None, mode: str = "bilingual") -> str:
+        """Generates a complete academic manuscript in Markdown format, with integrated figures and captions."""
+        figures = figures or []
         lines = []
         
         # Title
@@ -66,6 +88,18 @@ class ExportService:
                     lines.append(f"### 和文対訳\n{sec.get('text_ja', '')}\n")
             lines.append("")
 
+        # Integrated Figures and Tables
+        if figures:
+            lines.append("## Figures and Tables\n")
+            for fig in figures:
+                num = fig.get("number", "Figure")
+                title = fig.get("title", "")
+                url = fig.get("url", "")
+                caption = fig.get("caption", "")
+                lines.append(f"### {num}: {title}\n")
+                lines.append(f"![{num}: {title}]({url})\n")
+                lines.append(f"*{num}. {caption}*\n\n")
+
         # References Section
         lines.append("## References\n")
         for i, ref in enumerate(refs, 1):
@@ -73,6 +107,271 @@ class ExportService:
         lines.append("")
 
         return "\n".join(lines)
+
+    @classmethod
+    def generate_manuscript_html(cls, doc: Dict[str, Any], refs: List[Dict[str, Any]], figures: List[Dict[str, Any]] = None, mode: str = "bilingual") -> str:
+        """Generates a standalone, fully self-contained academic paper HTML with inline Base64 figures."""
+        figures = figures or []
+        title_en = doc.get("title", "Untitled Manuscript")
+        title_ja = doc.get("title_ja", "")
+        now_str = time.strftime("%Y-%m-%d %H:%M:%S")
+
+        authors = doc.get("authors", [])
+        author_spans = "".join([f"<span class='author'><strong>{a.get('name')}</strong><sup>1</sup></span>" for a in authors])
+        affil_spans = "".join([f"<div class='affiliation'><sup>1</sup> {a.get('affiliation', '')}</div>" for a in authors])
+
+        # Render sections
+        sections_html = []
+        for sec in doc.get("sections", []):
+            heading = sec.get("heading", "")
+            en_text = sec.get("text", "").replace("\n\n", "</p><p>").replace("\n", "<br>")
+            ja_text = sec.get("text_ja", "").replace("\n\n", "</p><p>").replace("\n", "<br>")
+
+            content = ""
+            if mode == "en":
+                content = f"<p>{en_text}</p>"
+            elif mode == "ja":
+                content = f"<p>{ja_text or en_text}</p>"
+            else:
+                content = f"""
+                <div class="bilingual-section">
+                  <div class="lang-col en-col">
+                    <div class="lang-tag">English</div>
+                    <p>{en_text}</p>
+                  </div>
+                  <div class="lang-col ja-col">
+                    <div class="lang-tag">日本語</div>
+                    <p>{ja_text or '(和文未登録)'}</p>
+                  </div>
+                </div>
+                """
+
+            sections_html.append(f"""
+            <section class="paper-section">
+              <h2 class="section-heading">{heading}</h2>
+              {content}
+            </section>
+            """)
+
+        # Render Figures
+        figures_html = []
+        if figures:
+            figures_html.append("<section class='paper-section'><h2 class='section-heading'>Figures and Visual Evidence</h2>")
+            for fig in figures:
+                num = fig.get("number", "Figure")
+                title = fig.get("title", "")
+                filename = fig.get("filename", "")
+                caption = fig.get("caption", "")
+
+                b64_src = get_figure_base64(filename) if filename else ""
+                img_src = b64_src if b64_src else fig.get("url", "")
+
+                figures_html.append(f"""
+                <div class="figure-container">
+                  <div class="figure-img-wrap">
+                    <img src="{img_src}" alt="{num}: {title}" class="figure-img">
+                  </div>
+                  <div class="figure-caption">
+                    <strong>{num}. {title}</strong> — {caption}
+                  </div>
+                </div>
+                """)
+            figures_html.append("</section>")
+
+        # References
+        ref_items = []
+        for i, ref in enumerate(refs, 1):
+            ref_items.append(f"<li>{cls.format_ama_reference(ref, i)[len(str(i))+2:]}</li>")
+
+        html = f"""<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>{title_en}</title>
+  <style>
+    @media print {{
+      body {{ font-size: 11pt; }}
+      .no-print {{ display: none !important; }}
+      .paper-container {{ box-shadow: none !important; padding: 0 !important; margin: 0 !important; }}
+      .page-break {{ page-break-after: always; }}
+    }}
+    body {{
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", "Hiragino Kaku Gothic ProN", Meiryo, sans-serif;
+      line-height: 1.7;
+      color: #202124;
+      background: #f1f3f4;
+      margin: 0;
+      padding: 30px 15px;
+    }}
+    .action-bar {{
+      max-width: 900px;
+      margin: 0 auto 16px auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #1a73e8;
+      color: white;
+      padding: 12px 20px;
+      border-radius: 8px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+    }}
+    .btn-print {{
+      background: white;
+      color: #1a73e8;
+      border: none;
+      padding: 8px 16px;
+      font-weight: 700;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 13px;
+    }}
+    .paper-container {{
+      max-width: 900px;
+      margin: 0 auto;
+      background: white;
+      padding: 48px 56px;
+      border-radius: 8px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.08);
+    }}
+    .paper-title {{
+      font-size: 24px;
+      font-weight: 700;
+      line-height: 1.35;
+      color: #1a0dab;
+      margin-bottom: 6px;
+    }}
+    .paper-title-ja {{
+      font-size: 18px;
+      font-weight: 600;
+      color: #4d5156;
+      margin-bottom: 20px;
+    }}
+    .authors-block {{
+      margin-bottom: 24px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid #e8eaed;
+    }}
+    .author {{
+      margin-right: 14px;
+      font-size: 14px;
+    }}
+    .affiliation {{
+      font-size: 12px;
+      color: #5f6368;
+      margin-top: 4px;
+    }}
+    .badge-meta {{
+      font-size: 11px;
+      color: #70757a;
+      margin-top: 8px;
+    }}
+    .section-heading {{
+      font-size: 17px;
+      font-weight: 700;
+      color: #202124;
+      border-bottom: 1.5px solid #1a73e8;
+      padding-bottom: 4px;
+      margin-top: 28px;
+      margin-bottom: 12px;
+    }}
+    .bilingual-section {{
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }}
+    .lang-col {{
+      background: #fafafa;
+      padding: 14px 18px;
+      border-radius: 6px;
+      border: 1px solid #ebebeb;
+      font-size: 13.5px;
+    }}
+    .lang-tag {{
+      font-size: 11px;
+      font-weight: 700;
+      color: #1a73e8;
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }}
+    .figure-container {{
+      margin: 24px 0;
+      background: #fafafa;
+      border: 1px solid #dadce0;
+      border-radius: 8px;
+      padding: 16px;
+      text-align: center;
+      page-break-inside: avoid;
+    }}
+    .figure-img-wrap {{
+      max-height: 380px;
+      margin-bottom: 12px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }}
+    .figure-img {{
+      max-width: 100%;
+      max-height: 360px;
+      object-fit: contain;
+      border-radius: 4px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.1);
+    }}
+    .figure-caption {{
+      font-size: 12.5px;
+      color: #3c4043;
+      line-height: 1.5;
+      text-align: left;
+      background: white;
+      padding: 10px 14px;
+      border-radius: 4px;
+      border: 1px solid #e0e0e0;
+    }}
+    .references-list {{
+      font-size: 12.5px;
+      color: #3c4043;
+      padding-left: 20px;
+      line-height: 1.6;
+    }}
+    .references-list li {{
+      margin-bottom: 6px;
+    }}
+  </style>
+</head>
+<body>
+  <div class="action-bar no-print">
+    <div style="font-size: 13.5px; font-weight: 600;">
+      📄 OmniManuscript Studio — 完成論文プレビュー（図表内包・自己完結HTML）
+    </div>
+    <div style="display: flex; gap: 10px;">
+      <button class="btn-print" onclick="window.print()">🖨️ 論文を印刷 / PDF保存</button>
+    </div>
+  </div>
+
+  <article class="paper-container">
+    <h1 class="paper-title">{title_en}</h1>
+    {f'<div class="paper-title-ja">{title_ja}</div>' if title_ja else ''}
+
+    <div class="authors-block">
+      <div>{author_spans}</div>
+      <div style="margin-top: 6px;">{affil_spans}</div>
+      <div class="badge-meta">Verified & Rendered by OmniManuscript Studio • {now_str}</div>
+    </div>
+
+    {''.join(sections_html)}
+
+    {''.join(figures_html)}
+
+    <section class="paper-section">
+      <h2 class="section-heading">References (AMA 11th Edition)</h2>
+      <ol class="references-list">
+        {''.join(ref_items)}
+      </ol>
+    </section>
+  </article>
+</body>
+</html>
+"""
+        return html
 
     @classmethod
     def generate_audit_certificate_html(cls, doc: Dict[str, Any], refs: List[Dict[str, Any]], audit_report: Dict[str, Any]) -> str:
