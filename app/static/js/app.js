@@ -166,6 +166,15 @@ function setViewMode(mode) {
     if (titleContainer) titleContainer.style.gridTemplateColumns = "1fr 1fr";
   }
 
+  // Update export links to match active language mode
+  const exportMode = mode === "preview" ? "bilingual" : mode;
+  const linkDocx = document.getElementById("exportLinkDocx");
+  const linkHtml = document.getElementById("exportLinkHtml");
+  const linkMd = document.getElementById("exportLinkMd");
+  if (linkDocx) linkDocx.href = `/api/export/docx?mode=${exportMode}`;
+  if (linkHtml) linkHtml.href = `/api/export/html?mode=${exportMode}`;
+  if (linkMd) linkMd.href = `/api/export/markdown?mode=${exportMode}`;
+
   renderManuscriptEditor();
 }
 

@@ -1,7 +1,7 @@
 """Export and Bibliographic External API Routes."""
 
 import json
-from flask import Blueprint, jsonify, request, Response
+from flask import Blueprint, jsonify, request, Response, send_file
 from app.services.export_service import ExportService
 from app.services.figure_service import FigureService
 from app.services.pubmed_service import PubMedService
@@ -9,6 +9,25 @@ from app.services.citation_checker import CitationChecker
 from app.routes.manuscript import get_current_manuscript, get_current_references, get_current_domain_id
 
 export_bp = Blueprint("export", __name__)
+
+@export_bp.route("/api/export/docx", methods=["GET"])
+def export_docx():
+    """Generates and serves Word (.docx) manuscript with embedded figures."""
+    mode = request.args.get("mode", "bilingual")
+    doc = get_current_manuscript()
+    refs = get_current_references()
+    domain_id = get_current_domain_id()
+    figs = FigureService.get_figures(domain_id)
+    
+    bio = ExportService.generate_docx(doc, refs, figures=figs, mode=mode)
+    filename = "manuscript_verified.docx"
+    
+    return send_file(
+        bio,
+        mimetype="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        as_attachment=True,
+        download_name=filename
+    )
 
 @export_bp.route("/api/export/markdown", methods=["GET"])
 def export_markdown():

@@ -109,6 +109,185 @@ class ExportService:
         return "\n".join(lines)
 
     @classmethod
+    def _add_text_paragraphs(cls, doc, text: str):
+        from docx.shared import Pt
+        if not text:
+            return
+        paragraphs = [p.strip() for p in text.split("\n\n") if p.strip()]
+        for para_text in paragraphs:
+            # Skip standalone image markdown lines
+            if para_text.startswith("![") and "](" in para_text:
+                continue
+            p = doc.add_paragraph()
+            p.paragraph_format.space_before = Pt(0)
+            p.paragraph_format.space_after = Pt(6)
+            p.paragraph_format.line_spacing = 1.15
+            run = p.add_run(para_text.replace("\n", " "))
+            run.font.size = Pt(11)
+
+    @classmethod
+    def generate_docx(cls, doc_data: Dict[str, Any], refs: List[Dict[str, Any]], figures: List[Dict[str, Any]] = None, mode: str = "bilingual"):
+        """Generates a complete, professionally formatted Word (.docx) document with integrated figures."""
+        import docx
+        from docx.shared import Inches, Pt, RGBColor
+        from docx.enum.text import WD_ALIGN_PARAGRAPH
+        import io
+
+        doc = docx.Document()
+
+        # Set page margins (1 inch standard)
+        for s in doc.sections:
+            s.top_margin = Inches(1.0)
+            s.bottom_margin = Inches(1.0)
+            s.left_margin = Inches(1.0)
+            s.right_margin = Inches(1.0)
+
+        # Title
+        title_en = doc_data.get("title", "Untitled Manuscript")
+        title_ja = doc_data.get("title_ja", "")
+
+        p_title = doc.add_paragraph()
+        p_title.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        run_title = p_title.add_run(title_en)
+        run_title.font.size = Pt(18)
+        run_title.font.bold = True
+        run_title.font.color.rgb = RGBColor(26, 115, 232)
+
+        if mode in ("bilingual", "ja") and title_ja:
+            p_title_ja = doc.add_paragraph()
+            p_title_ja.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            run_title_ja = p_title_ja.add_run(title_ja)
+            run_title_ja.font.size = Pt(13)
+            run_title_ja.font.color.rgb = RGBColor(95, 99, 104)
+
+        # Authors
+        authors = doc_data.get("authors", [])
+        if authors:
+            p_authors = doc.add_paragraph()
+            p_authors.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            author_names = ", ".join([a.get("name", "") for a in authors])
+            r_auth = p_authors.add_run(author_names)
+            r_auth.font.size = Pt(11)
+            r_auth.font.bold = True
+
+            p_affil = doc.add_paragraph()
+            p_affil.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            affil_names = "; ".join([a.get("affiliation", "") for a in authors if a.get("affiliation")])
+            r_affil = p_affil.add_run(affil_names)
+            r_affil.font.size = Pt(9.5)
+            r_affil.font.italic = True
+            r_affil.font.color.rgb = RGBColor(128, 128, 128)
+
+        # Timestamp
+        p_meta = doc.add_paragraph()
+        p_meta.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        r_meta = p_meta.add_run(f"Verified & Formatted by OmniManuscript Studio • {time.strftime('%Y-%m-%d %H:%M:%S')}")
+        r_meta.font.size = Pt(8.5)
+        r_meta.font.color.rgb = RGBColor(150, 150, 150)
+
+        uploads_dir = config.STORAGE_DIR / "uploads"
+        figures = figures or []
+
+        # Sections
+        for sec in doc_data.get("sections", []):
+            heading = sec.get("heading", "")
+            h_p = doc.add_paragraph()
+            h_run = h_p.add_run(heading)
+            h_run.font.size = Pt(13.5)
+            h_run.font.bold = True
+            h_run.font.color.rgb = RGBColor(32, 33, 36)
+            h_p.paragraph_format.space_before = Pt(14)
+            h_p.paragraph_format.space_after = Pt(4)
+
+            en_text = sec.get("text", "")
+            ja_text = sec.get("text_ja", "")
+
+            if mode == "en":
+                cls._add_text_paragraphs(doc, en_text)
+            elif mode == "ja":
+                cls._add_text_paragraphs(doc, ja_text or en_text)
+            else: # bilingual
+                p_tag_en = doc.add_paragraph()
+                r_tag_en = p_tag_en.add_run("English Text")
+                r_tag_en.font.size = Pt(9.5)
+                r_tag_en.font.bold = True
+                r_tag_en.font.color.rgb = RGBColor(26, 115, 232)
+                cls._add_text_paragraphs(doc, en_text)
+
+                if ja_text:
+                    p_tag_ja = doc.add_paragraph()
+                    r_tag_ja = p_tag_ja.add_run("和文対訳")
+                    r_tag_ja.font.size = Pt(9.5)
+                    r_tag_ja.font.bold = True
+                    r_tag_ja.font.color.rgb = RGBColor(19, 115, 51)
+                    cls._add_text_paragraphs(doc, ja_text)
+
+        # Figures Section
+        if figures:
+            h_fig = doc.add_paragraph()
+            r_fig_h = h_fig.add_run("Figures and Visual Evidence")
+            r_fig_h.font.size = Pt(13.5)
+            r_fig_h.font.bold = True
+            r_fig_h.font.color.rgb = RGBColor(32, 33, 36)
+            h_fig.paragraph_format.space_before = Pt(18)
+            h_fig.paragraph_format.space_after = Pt(8)
+
+            for fig in figures:
+                filename = fig.get("filename", "")
+                num = fig.get("number", "Figure")
+                title = fig.get("title", "")
+                caption = fig.get("caption", "")
+
+                filepath = uploads_dir / filename
+                if filepath.exists():
+                    p_img = doc.add_paragraph()
+                    p_img.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                    p_img.paragraph_format.space_before = Pt(8)
+                    p_img.paragraph_format.space_after = Pt(4)
+                    try:
+                        doc.add_picture(str(filepath), width=Inches(5.2))
+                    except Exception as e:
+                        p_img.add_run(f"[{num}: Image could not be loaded - {str(e)}]")
+
+                # Caption
+                p_cap = doc.add_paragraph()
+                p_cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                p_cap.paragraph_format.space_before = Pt(2)
+                p_cap.paragraph_format.space_after = Pt(14)
+
+                r_cap_num = p_cap.add_run(f"{num}. {title}")
+                r_cap_num.font.size = Pt(9.5)
+                r_cap_num.font.bold = True
+
+                if caption:
+                    r_cap_txt = p_cap.add_run(f" — {caption}")
+                    r_cap_txt.font.size = Pt(9.5)
+                    r_cap_txt.font.italic = True
+
+        # References Section
+        h_ref = doc.add_paragraph()
+        r_ref_h = h_ref.add_run("References (AMA 11th Edition)")
+        r_ref_h.font.size = Pt(13.5)
+        r_ref_h.font.bold = True
+        r_ref_h.font.color.rgb = RGBColor(32, 33, 36)
+        h_ref.paragraph_format.space_before = Pt(18)
+        h_ref.paragraph_format.space_after = Pt(6)
+
+        for i, ref in enumerate(refs, 1):
+            ref_str = cls.format_ama_reference(ref, i)
+            p_ref = doc.add_paragraph()
+            p_ref.paragraph_format.space_before = Pt(2)
+            p_ref.paragraph_format.space_after = Pt(3)
+            p_ref.paragraph_format.left_indent = Inches(0.25)
+            r = p_ref.add_run(ref_str)
+            r.font.size = Pt(9.5)
+
+        bio = io.BytesIO()
+        doc.save(bio)
+        bio.seek(0)
+        return bio
+
+    @classmethod
     def generate_manuscript_html(cls, doc: Dict[str, Any], refs: List[Dict[str, Any]], figures: List[Dict[str, Any]] = None, mode: str = "bilingual") -> str:
         """Generates a standalone, fully self-contained academic paper HTML with inline Base64 figures."""
         figures = figures or []

@@ -39,12 +39,15 @@
         <button id="btnExportMenu" class="btn btn-outline" onclick="toggleExportMenu()">
           📥 エクスポート ▾
         </button>
-        <div id="exportDropdown" class="hidden" style="position:absolute; right:0; top:110%; background:white; border:1px solid #dadce0; border-radius:6px; box-shadow:0 4px 12px rgba(0,0,0,0.15); min-width:260px; z-index:50;">
-          <a href="/api/export/markdown?mode=bilingual" class="dropdown-item" style="display:block; padding:10px 14px; font-size:12.5px; color:#202124; text-decoration:none; border-bottom:1px solid #eee;" download>
-            📄 Markdown原稿 (.md) をDL
+        <div id="exportDropdown" class="hidden" style="position:absolute; right:0; top:110%; background:white; border:1px solid #dadce0; border-radius:6px; box-shadow:0 4px 12px rgba(0,0,0,0.15); min-width:270px; z-index:50;">
+          <a id="exportLinkDocx" href="/api/export/docx?mode=bilingual" class="dropdown-item" style="display:block; padding:11px 14px; font-size:13px; color:#137333; font-weight:700; text-decoration:none; border-bottom:1px solid #eee;" download>
+            📝 Word原稿 (.docx) を直接DL
           </a>
-          <a href="/api/export/html?mode=bilingual" target="_blank" class="dropdown-item" style="display:block; padding:10px 14px; font-size:12.5px; color:#202124; text-decoration:none; border-bottom:1px solid #eee;">
+          <a id="exportLinkHtml" href="/api/export/html?mode=bilingual" target="_blank" class="dropdown-item" style="display:block; padding:10px 14px; font-size:12.5px; color:#202124; text-decoration:none; border-bottom:1px solid #eee;">
             🖼️ 図表入り論文HTML (印刷・PDF保存可)
+          </a>
+          <a id="exportLinkMd" href="/api/export/markdown?mode=bilingual" class="dropdown-item" style="display:block; padding:10px 14px; font-size:12.5px; color:#202124; text-decoration:none; border-bottom:1px solid #eee;" download>
+            📄 Markdown原稿 (.md) をDL
           </a>
           <a href="/api/export/certificate" target="_blank" class="dropdown-item" style="display:block; padding:10px 14px; font-size:12.5px; color:#1a73e8; font-weight:600; text-decoration:none;">
             🛡️ 監査証明書 (Certificate) を発行・印刷
