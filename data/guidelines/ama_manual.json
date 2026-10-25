@@ -1,0 +1,26 @@
+{
+  "name": "AMA Manual of Style (11th Edition)",
+  "description": "Standard American Medical Association reference and reporting rules",
+  "rules": [
+    {
+      "id": "ama_citation_order",
+      "category": "References",
+      "rule": "References should be numbered consecutively with Arabic numerals in the order in which they are first cited in the text."
+    },
+    {
+      "id": "ama_abbreviations",
+      "category": "Terminology",
+      "rule": "All acronyms must be spelled out at first mention in the Abstract and again at first mention in the Main Text."
+    },
+    {
+      "id": "ama_precision",
+      "category": "Style",
+      "rule": "Avoid conversational hedges (e.g. 'obviously', 'it is interesting that'). Prefer precise clinical and statistical phrasing."
+    },
+    {
+      "id": "ama_numbers",
+      "category": "Numbers",
+      "rule": "Always report exact sample sizes, proportions, and 95% confidence intervals (CI) alongside point estimates and P values."
+    }
+  ]
+}

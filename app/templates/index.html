@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OmniManuscript Studio (OMS) - 汎用学術論文エビデンス照合・執筆監査エンジン</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+
+  <!-- Header -->
+  <header class="app-header">
+    <div class="brand-wrapper">
+      <div class="logo-badge">OMS</div>
+      <div>
+        <div class="brand-title">OmniManuscript Studio</div>
+        <span class="brand-subtitle">Google AI Challenge 2026 • 汎用学術エビデンス照合＆執筆監査エンジン</span>
+      </div>
+    </div>
+
+    <div class="header-actions">
+      <span id="apiKeyBadge" class="badge badge-warning" style="cursor:pointer;" title="クリックしてGemini APIキーを設定">
+        ⚡ デモ動作中（クリックでAPIキー設定）
+      </span>
+      <span id="auditStatusBadge" class="badge badge-info">
+        準備完了
+      </span>
+
+      <button id="btnRunAudit" class="btn btn-primary" title="引用文献、番号順、記述のファクトチェックを実行">
+        🔍 引用ファクトチェック実行
+      </button>
+
+      <button id="btnRenumber" class="btn btn-outline" title="AMA/Vancouver規定に従って引用番号を自動ソート">
+        ⚡ 引用番号自動ソート
+      </button>
+
+      <!-- Export Dropdown -->
+      <div style="position:relative; display:inline-block;">
+        <button id="btnExportMenu" class="btn btn-outline" onclick="toggleExportMenu()">
+          📥 エクスポート ▾
+        </button>
+        <div id="exportDropdown" class="hidden" style="position:absolute; right:0; top:110%; background:white; border:1px solid #dadce0; border-radius:6px; box-shadow:0 4px 12px rgba(0,0,0,0.15); min-width:230px; z-index:50;">
+          <a href="/api/export/markdown?mode=bilingual" class="dropdown-item" style="display:block; padding:8px 12px; font-size:12.5px; color:#202124; text-decoration:none; border-bottom:1px solid #eee;" download>
+            📄 Markdown原稿 (.md) をDL
+          </a>
+          <a href="/api/export/certificate" target="_blank" class="dropdown-item" style="display:block; padding:8px 12px; font-size:12.5px; color:#1a73e8; font-weight:600; text-decoration:none;">
+            🛡️ 監査証明書 (Certificate) を発行・印刷
+          </a>
+        </div>
+      </div>
+
+      <button id="btnSaveDoc" class="btn btn-outline">
+        💾 原稿を保存
+      </button>
+
+      <button id="btnSettings" class="btn btn-outline" title="設定＆Gemini BYOKキー">
+        ⚙️ 設定
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Workspace Layout -->
+  <main class="main-container">
+    
+    <!-- Left Panel: Manuscript Document Editor -->
+    <section class="panel editor-panel">
+      <div class="panel-toolbar">
+        <div style="display:flex; align-items:center; gap:12px;">
+          <div style="font-weight:600; font-size:13px; color:#3c4043; display:flex; align-items:center; gap:6px;">
+            <span>📝</span> <span>論文・準備書面エディタ</span>
+          </div>
+
+          <!-- View Mode Switcher -->
+          <div class="segmented-control">
+            <button class="segment-btn active" id="viewModeBilingual" onclick="setViewMode('bilingual')">🌐 日英対訳</button>
+            <button class="segment-btn" id="viewModeEn" onclick="setViewMode('en')">🇺🇸 英文のみ</button>
+            <button class="segment-btn" id="viewModeJa" onclick="setViewMode('ja')">🇯🇵 和文のみ</button>
+          </div>
+        </div>
+
+        <div style="display:flex; gap:8px;">
+          <button id="btnResetDemo" class="btn btn-danger-outline btn-sm" title="現在の分野のサンプル原稿と文献ライブラリを初期状態に戻す">
+            ↺ デモデータを復元
+          </button>
+        </div>
+      </div>
+
+      <div class="editor-workspace">
+        
+        <!-- Domain Preset Selector Banner -->
+        <div class="preset-banner" style="background:#e8f0fe; border:1px solid #c5d9f8; border-radius:8px; padding:12px 16px; margin-bottom:18px; display:flex; align-items:center; justify-content:space-between; box-shadow:0 1px 2px rgba(26,115,232,0.08);">
+          <div style="display:flex; align-items:center; gap:10px;">
+            <span style="font-size:22px;">📚</span>
+            <div>
+              <div style="font-size:11px; font-weight:700; color:#1a73e8; text-transform:uppercase; letter-spacing:0.5px;">論文・文書プリセットの切り替え</div>
+              <div style="font-size:13px; font-weight:600; color:#202124;" id="currentDomainTitle">現在: 🩺 医療・臨床AI（シャント音響解析）</div>
+            </div>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <select id="domainSelect" style="padding:8px 14px; font-size:13.5px; font-weight:600; border:1.5px solid #1a73e8; border-radius:6px; background:white; color:#1a73e8; cursor:pointer;" onchange="onDomainChange(this.value)">
+              <option value="medical">🩺 医療・臨床AI (シャント音響解析)</option>
+              <option value="ai_ml">🤖 AI・機械学習 (DocVQAベンチマーク)</option>
+              <option value="legal">⚖️ 法務・特許 (フェアユース判例準備書面)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Manuscript Title Inputs -->
+        <div style="margin-bottom: 20px;">
+          <div id="titleContainerBilingual" class="bilingual-grid">
+            <div class="lang-column">
+              <label class="lang-label">🇺🇸 タイトル (English Title)</label>
+              <input type="text" id="manuscriptTitleInput" class="form-input" style="font-weight:600; font-size:14.5px;" placeholder="Enter title...">
+            </div>
+            <div class="lang-column" id="titleJaColumn">
+              <label class="lang-label">🇯🇵 和文タイトル (Japanese Title)</label>
+              <input type="text" id="manuscriptTitleJaInput" class="form-input" style="font-weight:600; font-size:14.5px;" placeholder="和文タイトルを入力...">
+            </div>
+          </div>
+        </div>
+
+        <div id="manuscriptCardsContainer">
+          <!-- Dynamically populated section cards -->
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Panel: Evidence & Citation Inspector -->
+    <section class="panel inspector-panel">
+      <div class="panel-toolbar">
+        <ul class="nav-tabs">
+          <li class="nav-tab inspector-tab-btn active" data-tab="citations">🔍 引用照合</li>
+          <li class="nav-tab inspector-tab-btn" data-tab="figures">🖼️ 図表・画像照合</li>
+          <li class="nav-tab inspector-tab-btn" data-tab="library">📚 参考文献・PubMed</li>
+          <li class="nav-tab inspector-tab-btn" data-tab="guidelines">📋 報告規定</li>
+          <li class="nav-tab inspector-tab-btn" data-tab="audit_trail">🛡️ 監査ログ</li>
+        </ul>
+      </div>
+
+      <div class="inspector-content" id="inspectorContentContainer">
+        <!-- Dynamically rendered inspector content -->
+      </div>
+    </section>
+
+  </main>
+
+  <!-- BYOK Settings Modal -->
+  <div id="settingsModal" class="modal-overlay hidden">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 style="font-size:16px; font-weight:600;">⚙️ Gemini API ＆ セキュリティ設定 (BYOK)</h3>
+        <button id="btnCloseSettings" style="background:none; border:none; font-size:18px; cursor:pointer;">&times;</button>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="inputApiKey">Google Gemini API キー (BYOK ゼロトラスト管理)</label>
+        <input type="password" id="inputApiKey" class="form-input" placeholder="AIzaSy...">
+        <p class="form-help">
+          APIキーはお使いのブラウザ（<code>localStorage</code>）にのみ保存され、外部サーバーに記録されることは一切ありません。
+        </p>
+      </div>
+
+      <div style="margin-bottom:16px; display:flex; gap:8px; align-items:center;">
+        <button id="btnTestKey" class="btn btn-outline btn-sm">接続テスト</button>
+        <div id="keyTestResult" style="font-size:12px;"></div>
+      </div>
+
+      <div style="background:#f8f9fa; border:1px solid #e0e0e0; border-radius:6px; padding:12px; margin-bottom:16px; font-size:12px; color:#555; line-height:1.6;">
+        <strong>🔒 プライバシー・機密保護（Zero-Trust設計）:</strong>
+        <p style="margin-top:4px;">患者の生データや企業の未公開知財は一切送信されません。照合時に送信されるのは、本文中から抽出された特定の主張文と公知の学術論文・判例メタデータのみです。</p>
+      </div>
+
+      <div style="display:flex; justify-content:flex-end; gap:8px;">
+        <button class="btn btn-primary" id="btnSaveSettings">設定を保存</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/js/app.js"></script>
+</body>
+</html>

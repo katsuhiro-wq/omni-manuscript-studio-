@@ -1,0 +1,58 @@
+[
+  {
+    "id": 1,
+    "key": "Wang2022",
+    "authors": ["Wang Y", "Chen H", "Lin Z", "Wu K"],
+    "title": "Acoustic detection of arteriovenous fistula stenosis using spectral analysis and ensemble learning",
+    "journal": "IEEE Trans Biomed Eng",
+    "year": 2022,
+    "volume": "69",
+    "issue": "8",
+    "pages": "2540-2549",
+    "doi": "10.1109/TBME.2022.3148901",
+    "pmid": "35133981",
+    "abstract": "Arteriovenous fistula (AVF) stenosis is a major complication in hemodialysis patients. In this study, we developed an automated acoustic screening system evaluating 150 patients (82 stenosis, 68 normal). Using spectral centroid and 20 MFCC features combined with an ensemble classifier, our model achieved an overall sensitivity of 88.5% and a specificity of 84.1% (AUC = 0.91). Continuous vascular murmurs in the 200-600 Hz frequency range exhibited distinct power concentration in stenotic segments compared with laminar flow sounds."
+  },
+  {
+    "id": 2,
+    "key": "Smith2023",
+    "authors": ["Smith JA", "Doe RB", "Johnson MK"],
+    "title": "Early cannulation graft failure rates and predictive acoustic markers in end-stage kidney disease",
+    "journal": "J Vasc Surg",
+    "year": 2023,
+    "volume": "77",
+    "issue": "4",
+    "pages": "1120-1128",
+    "doi": "10.1016/j.jvs.2022.11.045",
+    "pmid": "36462612",
+    "abstract": "We prospectively followed 214 hemodialysis patients receiving early cannulation arteriovenous grafts (acg). The 60-day primary patency failure rate was 12.1% (95% CI: 8.5%-16.8%). Multivariate Cox proportional hazards modeling indicated that high-frequency diastolic bruits were significantly associated with early thrombosis (HR 2.41, p = 0.003). Routine acoustic monitoring decreased unscheduled salvage interventions by 31% over a 12-month follow-up."
+  },
+  {
+    "id": 3,
+    "key": "Lok2020",
+    "authors": ["Lok CE", "Huber TS", "Lee T", "Shenoy S", "Yevzlin AS"],
+    "title": "KDOQI Clinical Practice Guideline for Vascular Access: 2019 Update",
+    "journal": "Am J Kidney Dis",
+    "year": 2020,
+    "volume": "75",
+    "issue": "4 Suppl 2",
+    "pages": "S1-S164",
+    "doi": "10.1053/j.ajkd.2019.12.001",
+    "pmid": "32778223",
+    "abstract": "The National Kidney Foundation's Kidney Disease Outcomes Quality Initiative (KDOQI) updated clinical practice guidelines for vascular access. The guideline emphasizes individualized 'My Vascular Access Plan' (ESKD Life-Plan). Regular physical examination, including auscultation for bruits and inspection for pulse abnormalities, remains the first-line screening recommendation prior to every dialysis session to prevent acute thrombotic events."
+  },
+  {
+    "id": 4,
+    "key": "Collins2015",
+    "authors": ["Collins GS", "Reitsma JB", "Altman DG", "Moons KG"],
+    "title": "Transparent reporting of a multivariable prediction model for individual prognosis or diagnosis (TRIPOD): the TRIPOD statement",
+    "journal": "Ann Intern Med",
+    "year": 2015,
+    "volume": "162",
+    "issue": "1",
+    "pages": "55-63",
+    "doi": "10.7326/M14-0697",
+    "pmid": "25560714",
+    "abstract": "The TRIPOD Statement aims to improve the transparency of reporting of a prediction model study regardless of the study method used. The checklist consists of 22 items deemed essential for good reporting of studies developing, validating, or updating multivariable clinical prediction models, encompassing both statistical and machine-learning methodologies."
+  }
+]

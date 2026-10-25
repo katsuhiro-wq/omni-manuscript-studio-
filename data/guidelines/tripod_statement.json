@@ -1,0 +1,41 @@
+{
+  "name": "TRIPOD Statement (2015 Checklist)",
+  "description": "Transparent Reporting of a multivariable prediction model for Individual Prognosis Or Diagnosis",
+  "items": [
+    {
+      "id": "1",
+      "section": "Title",
+      "requirement": "Identify the study as developing and/or validating a multivariable prediction model, target population, and outcome."
+    },
+    {
+      "id": "2",
+      "section": "Abstract",
+      "requirement": "Provide a structured abstract summary including objective, design, setting, participants, sample size, predictors, outcome, statistical/ML model, performance (discrimination/calibration), and conclusions."
+    },
+    {
+      "id": "3a",
+      "section": "Introduction",
+      "requirement": "Explain medical context and rationale for developing/validating the prediction model."
+    },
+    {
+      "id": "4a",
+      "section": "Methods - Source of Data",
+      "requirement": "Describe study design and sources of data (e.g., prospective cohort, clinical registry) with participant recruitment dates."
+    },
+    {
+      "id": "10a",
+      "section": "Methods - Model Specification",
+      "requirement": "Specify all model building steps, feature selection, hyperparameters, cross-validation, and handling of class imbalance."
+    },
+    {
+      "id": "16",
+      "section": "Results - Performance",
+      "requirement": "Report performance metrics: Discrimination (AUC/C-index, Sensitivity, Specificity) and Calibration with 95% Confidence Intervals."
+    },
+    {
+      "id": "20",
+      "section": "Discussion - Limitations",
+      "requirement": "Discuss limitations such as non-representative sample, sample size, missing data, and generalizability bounds."
+    }
+  ]
+}

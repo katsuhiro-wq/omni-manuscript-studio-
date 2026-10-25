@@ -1,0 +1,29 @@
+{
+  "title": "Generative AI and Copyright Fair Use: A Legal Brief on Training Data Ingestion and Precedent Grounding",
+  "title_ja": "生成AIと著作権フェアユース：学習データ収集および判例照合に関する法的準備書面",
+  "short_title": "AI Training and Fair Use Audit Brief",
+  "target_journal": "Harvard Law Review / US District Court Brief",
+  "authors": [
+    {"name": "Legal Counsel & Tech Policy Group", "affiliation": "Intellectual Property Practice", "role": "Attorneys of Record"}
+  ],
+  "sections": [
+    {
+      "id": "statement_of_issue",
+      "heading": "Statement of Issue (争点の所在)",
+      "text": "Issue: Whether unauthorized bulk ingestion of copyrighted texts and code repositories to train generative latent parameters constitutes non-infringing fair use under 17 U.S.C. § 107. The fundamental inquiry hinges on whether such computational ingestion is inherently transformative [1] or serves as an uncompensated market replacement for original expressive works.",
+      "text_ja": "【争点の所在】生成AIの潜在パラメータを学習させる目的で、著作権保護対象のテキストやコードリポジトリを許諾なく一括収集する行為が、合衆国著作権法第107条におけるフェアユース（公正利用）として免責されるか否か。本件判断の核心は、このような計算処理的収集が本質的に「変形性（transformativeness）」[1] を有するか、あるいは原著物の市場代替物として機能するかにかかっている。"
+    },
+    {
+      "id": "legal_argument",
+      "heading": "Legal Argument (法的議論と判例の適用)",
+      "text": "The landmark Supreme Court decision in Campbell v. Acuff-Rose Music [1] established that transformative use lies at the heart of fair use analysis, evaluating whether the secondary work adds new meaning, expression, or message. Defendants contend that training neural networks is analogous to digital indexing; however, they rely on an overbroad mischaracterization of Authors Guild v. Google [2], asserting that the Second Circuit established that commercial data harvesting is categorically exempt from all copyright infringement claims.\n\nIn reality, non-expressive computational mining cannot justify unrestricted commercial distribution of synthetic outputs that directly supplant human creators in primary markets.\n\nAttorneys appearing before federal courts owe an affirmative duty of candor [4] requiring rigorous factual and bibliographic verification of all cited judicial decisions.",
+      "text_ja": "連邦最高裁判所の記念碑的判例であるCampbell対Acuff-Rose Music事件 [1] において、二次的著作物が新たな意味・表現・メッセージを付加しているかという「変形性（transformativeness）」がフェアユース分析の核心であることが確立された。被告らはニューラルネットワークの学習はデジタル検索インデックスと同視できると主張している。しかし被告らは、Authors Guild対Google事件 [2] を過度に拡大解釈し、「第2巡回区連邦控訴裁判所は商業的機械学習のためのデータ収集が著作権侵害から一律に免責されると判示した」と主張している。\n\n実態として、非表現的な計算処理によるデータマイニングであっても、一次市場において人間のクリエイターと直接競合し代替するような商用生成物の無制限な流通を正当化することはできない。\n\n連邦裁判所に出廷する弁護士は、提出するすべての司法判例に対して厳格なファクトチェックと書誌的照合を行う誠実義務（Candor toward the Tribunal）[4] を負っている。"
+    },
+    {
+      "id": "conclusion",
+      "heading": "Conclusion (結論)",
+      "text": "Because generative foundation models pose unprecedented threats of market dilution, judicial precedent must not be cited out of context or hallucinated by unverified generative tools. Precedent-grounding systems provide essential verification safeguards for the administration of justice.",
+      "text_ja": "生成基盤モデルは市場代替の未曾有の脅威をもたらすため、司法判例を文脈から切り離して不当に引用したり、検証されていない生成AIツールによって捏造された架空判例（ハルシネーション）を引用したりしてはならない。判例照合監査システムは、司法の適正な運用を守るための不可欠な防波堤となる。"
+    }
+  ]
+}

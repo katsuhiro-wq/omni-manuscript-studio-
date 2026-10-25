@@ -1,0 +1,159 @@
+"""Manuscript, Reference, and Multi-Domain Management Routes."""
+
+import json
+import shutil
+from pathlib import Path
+from flask import Blueprint, jsonify, request
+import config
+
+manuscript_bp = Blueprint("manuscript", __name__)
+
+DOMAINS_DIR = config.DATA_DIR / "domains"
+ACTIVE_DOMAIN_FILE = config.STORAGE_DIR / "active_domain.txt"
+MANUSCRIPT_FILE = config.STORAGE_DIR / "active_manuscript.json"
+REFERENCES_FILE = config.STORAGE_DIR / "active_references.json"
+
+AVAILABLE_DOMAINS = [
+    {
+        "id": "medical",
+        "name": "🩺 医療・臨床AI",
+        "subtitle": "シャント音響解析＆狭窄予測（TRIPODガイドライン照合）",
+        "description": "臨床予測モデルの透明性とエビデンス照合。数値・期間の誤引用やガイドライン違反を監査。"
+    },
+    {
+        "id": "ai_ml",
+        "name": "🤖 AI・機械学習",
+        "subtitle": "マルチモーダル推論＆SOTAベンチマークスコア照合",
+        "description": "NeurIPS/ICML等のAI論文におけるベンチマーク（DocVQA等）のスコア改ざん・プロンプト条件の不一致を監査。"
+    },
+    {
+        "id": "legal",
+        "name": "⚖️ 法務・特許",
+        "subtitle": "生成AI学習とフェアユース判例・知財コンプライアンス",
+        "description": "準備書面や特許明細書における架空判例（ハルシネーション）や判示趣旨の歪曲引用を防止。"
+    }
+]
+
+def get_current_domain_id():
+    if ACTIVE_DOMAIN_FILE.exists():
+        try:
+            with open(ACTIVE_DOMAIN_FILE, "r", encoding="utf-8") as f:
+                d = f.read().strip()
+                if any(x["id"] == d for x in AVAILABLE_DOMAINS):
+                    return d
+        except Exception:
+            pass
+    return "medical"
+
+def set_current_domain_id(domain_id: str):
+    with open(ACTIVE_DOMAIN_FILE, "w", encoding="utf-8") as f:
+        f.write(domain_id)
+
+def get_current_manuscript():
+    if MANUSCRIPT_FILE.exists():
+        try:
+            with open(MANUSCRIPT_FILE, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            pass
+    domain_id = get_current_domain_id()
+    domain_file = DOMAINS_DIR / domain_id / "manuscript.json"
+    if domain_file.exists():
+        with open(domain_file, "r", encoding="utf-8") as f:
+            return json.load(f)
+    with open(config.DATA_DIR / "sample_manuscript.json", "r", encoding="utf-8") as f:
+        return json.load(f)
+
+def get_current_references():
+    if REFERENCES_FILE.exists():
+        try:
+            with open(REFERENCES_FILE, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            pass
+    domain_id = get_current_domain_id()
+    domain_file = DOMAINS_DIR / domain_id / "references.json"
+    if domain_file.exists():
+        with open(domain_file, "r", encoding="utf-8") as f:
+            return json.load(f)
+    with open(config.DATA_DIR / "references" / "sample_library.json", "r", encoding="utf-8") as f:
+        return json.load(f)
+
+@manuscript_bp.route("/api/domains", methods=["GET"])
+def list_domains():
+    current_id = get_current_domain_id()
+    return jsonify({
+        "current_domain": current_id,
+        "domains": AVAILABLE_DOMAINS
+    })
+
+@manuscript_bp.route("/api/domain/switch", methods=["POST"])
+def switch_domain():
+    payload = request.get_json() or {}
+    domain_id = payload.get("domain_id", "medical")
+    target_meta = next((d for d in AVAILABLE_DOMAINS if d["id"] == domain_id), None)
+    if not target_meta:
+        return jsonify({"error": f"Unknown domain: {domain_id}"}), 400
+        
+    set_current_domain_id(domain_id)
+    
+    # Copy fresh domain files into active storage
+    domain_dir = DOMAINS_DIR / domain_id
+    if (domain_dir / "manuscript.json").exists():
+        shutil.copy(domain_dir / "manuscript.json", MANUSCRIPT_FILE)
+    if (domain_dir / "references.json").exists():
+        shutil.copy(domain_dir / "references.json", REFERENCES_FILE)
+
+    doc = get_current_manuscript()
+    refs = get_current_references()
+
+    return jsonify({
+        "status": "switched",
+        "domain": target_meta,
+        "manuscript": doc,
+        "references": refs
+    })
+
+@manuscript_bp.route("/api/manuscript", methods=["GET"])
+def get_manuscript():
+    data = get_current_manuscript()
+    return jsonify(data)
+
+@manuscript_bp.route("/api/manuscript/save", methods=["POST"])
+def save_manuscript():
+    payload = request.get_json() or {}
+    sections = payload.get("sections")
+    if not sections:
+        return jsonify({"error": "No sections provided"}), 400
+        
+    doc = get_current_manuscript()
+    doc["sections"] = sections
+    if "title" in payload:
+        doc["title"] = payload["title"]
+    if "title_ja" in payload:
+        doc["title_ja"] = payload["title_ja"]
+
+    with open(MANUSCRIPT_FILE, "w", encoding="utf-8") as f:
+        json.dump(doc, f, ensure_ascii=False, indent=2)
+
+    return jsonify({"status": "saved", "message": "原稿が正常に保存されました。"})
+
+@manuscript_bp.route("/api/references", methods=["GET"])
+def get_references():
+    refs = get_current_references()
+    return jsonify(refs)
+
+@manuscript_bp.route("/api/manuscript/reset_sample", methods=["POST"])
+def reset_to_sample():
+    """Resets active manuscript and references to current domain's pristine defaults."""
+    domain_id = get_current_domain_id()
+    domain_dir = DOMAINS_DIR / domain_id
+    if (domain_dir / "manuscript.json").exists():
+        shutil.copy(domain_dir / "manuscript.json", MANUSCRIPT_FILE)
+    if (domain_dir / "references.json").exists():
+        shutil.copy(domain_dir / "references.json", REFERENCES_FILE)
+
+    doc = get_current_manuscript()
+    refs = get_current_references()
+
+    return jsonify({"status": "reset", "message": f"{domain_id} の初期デモデータを復元しました。", "manuscript": doc, "references": refs})

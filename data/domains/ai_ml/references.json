@@ -1,0 +1,50 @@
+[
+  {
+    "id": 1,
+    "key": "Radford2021",
+    "authors": ["Radford A", "Kim JW", "Hallacy C", "Ramesh A", "Goh G", "Agarwal S"],
+    "title": "Learning Transferable Visual Models From Natural Language Supervision (CLIP)",
+    "journal": "ICML 2021",
+    "year": 2021,
+    "volume": "139",
+    "pages": "8748-8763",
+    "doi": "10.48550/arXiv.2103.00020",
+    "abstract": "State-of-the-art computer vision systems are trained to predict a fixed set of predetermined object categories. We demonstrate that the simple pre-training task of predicting which caption goes with which image is an efficient and scalable way to learn SOTA image representations from scratch on a dataset of 400 million (image, text) pairs collected from the internet. The resulting model transfers cleanly to over 30 existing computer vision datasets."
+  },
+  {
+    "id": 2,
+    "key": "GeminiTeam2024",
+    "authors": ["Gemini Team", "Google", "Reid M", "Savinov N", "Trebaol S"],
+    "title": "Gemini 1.5: Unlocking Multimodal Understanding Across Millions of Tokens of Context",
+    "journal": "Google DeepMind Technical Report",
+    "year": 2024,
+    "volume": "arXiv:2403.05530",
+    "pages": "1-55",
+    "doi": "10.48550/arXiv.2403.05530",
+    "abstract": "We present Gemini 1.5, a highly compute-efficient multimodal mixture-of-experts model capable of recalling information across unprecedented context windows of millions of tokens across audio, video, code, and text. On extensive document understanding benchmarks, Gemini 1.5 Pro achieves 93.1% on DocVQA, 92.3% on InfoVQA, and maintains near-perfect 99.7% retrieval on long-context needle-in-a-haystack tasks up to 10 million tokens."
+  },
+  {
+    "id": 3,
+    "key": "Touvron2023",
+    "authors": ["Touvron H", "Martin L", "Stone K", "Albert P", "Almahairi A"],
+    "title": "Llama 2: Open Foundation and Fine-Tuned Chat Models",
+    "journal": "Meta AI Technical Report",
+    "year": 2023,
+    "volume": "arXiv:2307.09288",
+    "pages": "1-77",
+    "doi": "10.48550/arXiv.2307.09288",
+    "abstract": "In this work, we develop and release Llama 2, a collection of pretrained and fine-tuned large language models ranging in scale from 7 billion to 70 billion parameters. Our fine-tuned LLMs, called Llama 2-Chat, are optimized for dialogue use cases. Across most benchmarks tested, Llama 2 models outperform open-source chat models, and on human evaluations for helpfulness and safety, they appear on par with popular closed-source alternatives."
+  },
+  {
+    "id": 4,
+    "key": "Pineau2021",
+    "authors": ["Pineau J", "Vincent-Lamarre P", "Sinha K", "Larivière V"],
+    "title": "Improving Reproducibility in Machine Learning Research (NeurIPS Checklist)",
+    "journal": "J Mach Learn Res",
+    "year": 2021,
+    "volume": "22",
+    "issue": "164",
+    "pages": "1-20",
+    "abstract": "The rapid growth of empirical machine learning requires explicit methodological standards to ensure experimental reproducibility. The NeurIPS Reproducibility Checklist prompts authors to disclose code repositories, hyperparameter search ranges, baseline implementations, evaluation metrics, and random seeds to prevent cherry-picked benchmark comparisons."
+  }
+]

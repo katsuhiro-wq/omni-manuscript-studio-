@@ -1,0 +1,46 @@
+[
+  {
+    "id": 1,
+    "key": "Campbell1994",
+    "authors": ["Supreme Court of the United States", "Souter D"],
+    "title": "Campbell v. Acuff-Rose Music, Inc., 510 U.S. 569 (1994)",
+    "journal": "United States Reports",
+    "year": 1994,
+    "volume": "510",
+    "pages": "569-601",
+    "abstract": "The Supreme Court held that 2 Live Crew's commercial parody of Roy Orbison's 'Oh, Pretty Woman' could be a fair use under 17 U.S.C. § 107. Justice Souter emphasized that transformative use—whether the new work merely supersedes the original or instead adds something new, with a further purpose or different character—lies at the heart of the fair use doctrine and must be weighed against market harm."
+  },
+  {
+    "id": 2,
+    "key": "AuthorsGuild2015",
+    "authors": ["US Court of Appeals for the Second Circuit", "Leval P"],
+    "title": "Authors Guild v. Google, Inc., 804 F.3d 202 (2d Cir. 2015)",
+    "journal": "Federal Reporter, Third Series",
+    "year": 2015,
+    "volume": "804",
+    "pages": "202-231",
+    "abstract": "The Second Circuit held that Google's unauthorized digitizing of copyright-protected books, creation of a search-index functionality, and display of brief snippets constituted transformative fair use. Judge Leval noted that snippet views did not provide a meaningful market substitute for the original books and included robust technical measures to prevent full-text leakage."
+  },
+  {
+    "id": 3,
+    "key": "USCO2024",
+    "authors": ["United States Copyright Office", "Perlmutter S"],
+    "title": "Copyright and Artificial Intelligence: Part 1 - Digital Replicas and Copyrightability",
+    "journal": "US Copyright Office Policy Report",
+    "year": 2024,
+    "volume": "Report 2024-1",
+    "pages": "1-88",
+    "abstract": "This report examines legal issues surrounding digital replicas of individuals and generative AI outputs. The Copyright Office reaffirmed the human authorship requirement for copyright protection and emphasized that the fair use analysis for AI ingestion is highly context-dependent, requiring balancing transformative character against potential licensing market displacement."
+  },
+  {
+    "id": 4,
+    "key": "ABA2023",
+    "authors": ["American Bar Association Standing Committee on Ethics"],
+    "title": "ABA Model Rule 3.3: Candor Toward the Tribunal and Generative AI Citing Duties",
+    "journal": "ABA Formal Ethics Opinion",
+    "year": 2023,
+    "volume": "Formal Op. 512",
+    "pages": "1-14",
+    "abstract": "Rule 3.3 requires that a lawyer shall not knowingly make a false statement of fact or law to a tribunal. When using generative AI tools, lawyers must independently verify citations, quotes, and factual representations against primary sources to prevent the submission of fictitious or mischaracterized judicial precedents."
+  }
+]
