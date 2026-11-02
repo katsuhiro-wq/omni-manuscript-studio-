@@ -67,8 +67,9 @@ def create_app():
 
 if __name__ == "__main__":
     app = create_app()
-    print("=" * 60)
+    print("=" * 65)
     print(f"🚀 OmniManuscript Studio is running!")
     print(f"👉 Open in browser: http://localhost:{config.PORT}")
-    print("=" * 60)
-    app.run(host=config.HOST, port=config.PORT, debug=False)
+    print(f"🔄 Hot Reload: {'ENABLED' if config.DEBUG else 'DISABLED'}")
+    print("=" * 65)
+    app.run(host=config.HOST, port=config.PORT, debug=config.DEBUG)

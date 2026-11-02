@@ -1,10 +1,91 @@
+# ==========================================
+# OmniManuscript Studio (OMS) - .gitignore
+# Strict Privacy & Zero-Leak Architecture
+# ==========================================
+
+# 1. Python Environment & Cache
 __pycache__/
-*.pyc
-*.pyo
-*.pyd
-.env
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Virtual Environments
 .venv/
 env/
 venv/
-storage/
+ENV/
+
+# 2. Operating System & IDE Files
 .DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# 3. Environment Variables, Secrets & API Keys
+.env
+.env.*
+*.env
+*.key
+*.pem
+*.token
+credentials.json
+client_secrets.json
+
+# 4. User Output, Exports & Generated Artifacts
+*.docx
+*.pdf
+exports/
+out/
+generated/
+dist_export/
+*.log
+
+# 5. Media, Research Figures & Uploaded Intellectual Property
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.bmp
+*.tiff
+*.webp
+uploads/
+user_figures/
+storage/
+temp_storage/
+/tmp/oms_storage/
+
+# Allow static UI assets if added later in app/static/
+!app/static/**
+
+# 6. User Custom / Private Data & Notes
+data/user_*
+data/custom_*
+data/temp_*
+data/my_*
+data/private*
+docs/private*
+docs/notes*

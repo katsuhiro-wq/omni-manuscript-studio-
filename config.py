@@ -26,4 +26,4 @@ AUTH_USERS = {
 # Server Config
 HOST = os.environ.get("HOST", "0.0.0.0")
 PORT = int(os.environ.get("PORT", "5055"))
-DEBUG = os.environ.get("DEBUG", "false").lower() in ("true", "1", "yes")
+DEBUG = os.environ.get("DEBUG", "true").lower() in ("true", "1", "yes")
