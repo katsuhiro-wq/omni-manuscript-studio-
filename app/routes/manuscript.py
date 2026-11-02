@@ -132,9 +132,15 @@ def save_manuscript():
         doc["title"] = payload["title"]
     if "title_ja" in payload:
         doc["title_ja"] = payload["title_ja"]
+    if "annotations" in payload:
+        doc["annotations"] = payload["annotations"]
 
     with open(MANUSCRIPT_FILE, "w", encoding="utf-8") as f:
         json.dump(doc, f, ensure_ascii=False, indent=2)
+
+    from app.routes.audit import record_audit_entry
+    ann_count = len(doc.get("annotations", []))
+    record_audit_entry("原稿保存 (Save Manuscript)", f"セクション数: {len(sections)}, 登録校正マーキング: {ann_count}件", user="author")
 
     return jsonify({"status": "saved", "message": "原稿が正常に保存されました。"})
 
@@ -157,3 +163,11 @@ def reset_to_sample():
     refs = get_current_references()
 
     return jsonify({"status": "reset", "message": f"{domain_id} の初期デモデータを復元しました。", "manuscript": doc, "references": refs})
+
+@manuscript_bp.route("/api/manuscript/text_mining", methods=["GET"])
+def get_text_mining_analysis():
+    """Performs deep text mining, readability assessment, and unanchored claims audit."""
+    from app.services.text_mining_service import TextMiningService
+    doc = get_current_manuscript()
+    analysis = TextMiningService.analyze_manuscript(doc)
+    return jsonify(analysis)

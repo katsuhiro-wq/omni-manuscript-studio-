@@ -6,6 +6,7 @@ from pathlib import Path
 from flask import Blueprint, jsonify, request, send_from_directory
 import config
 from app.services.figure_service import FigureService, UPLOADS_DIR
+from app.services.gemini_service import GeminiService
 from app.services.bibtex_parser import BibTeXParser
 from app.routes.manuscript import get_current_manuscript, get_current_references, REFERENCES_FILE, get_current_domain_id
 
@@ -105,16 +106,26 @@ def audit_figure():
     payload = request.get_json() or {}
     figure_id = payload.get("figure_id")
     api_key = payload.get("api_key", "").strip()
+    passcode = payload.get("passcode", "").strip()
+    admin_user = payload.get("admin_user", "").strip()
+    admin_pass = payload.get("admin_pass", "").strip()
     
     if not figure_id:
         return jsonify({"error": "figure_id is required"}), 400
+
+    resolved_key, _ = GeminiService.resolve_key(
+        api_key=api_key, 
+        passcode=passcode, 
+        admin_user=admin_user, 
+        admin_pass=admin_pass
+    )
 
     doc = get_current_manuscript()
     results_sec = next((s for s in doc.get("sections", []) if "result" in s.get("id", "").lower() or "result" in s.get("heading", "").lower()), None)
     results_text = results_sec.get("text", "") if results_sec else ""
 
     domain_id = get_current_domain_id()
-    audit_res = FigureService.audit_figure_against_text(api_key, figure_id, results_text, domain_id)
+    audit_res = FigureService.audit_figure_against_text(resolved_key, figure_id, results_text, domain_id)
     return jsonify(audit_res)
 
 @upload_bp.route("/api/references/import", methods=["POST"])

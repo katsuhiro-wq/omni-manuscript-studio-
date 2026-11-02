@@ -16,6 +16,12 @@ STORAGE_DIR.mkdir(parents=True, exist_ok=True)
 DEFAULT_GEMINI_MODEL = os.environ.get("DEFAULT_GEMINI_MODEL", "gemini-1.5-flash")
 GEMINI_API_URL_TEMPLATE = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
 
+# Server Host Gemini Key & Authorization Passcode
+# Admin's key can be set via GEMINI_API_KEY environment variable
+SERVER_GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
+# Passcode required for others to use Admin's key (set via AI_ACCESS_PASSCODE env var)
+AI_ACCESS_PASSCODE = os.environ.get("AI_ACCESS_PASSCODE", "oms-auth-2026")
+
 # Optional Basic Auth (Default disabled for local convenience)
 DISABLE_AUTH = os.environ.get("DISABLE_AUTH", "true").lower() in ("true", "1", "yes")
 AUTH_USERS = {

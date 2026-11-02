@@ -34,6 +34,10 @@
         ⚡ 引用番号自動ソート
       </button>
 
+      <button id="btnOpenGraph" class="btn btn-outline" style="border-color:#1a73e8; color:#1a73e8; font-weight:600;" title="文献ネットワーク・共引用関係・BibTeXツールを展開">
+        🕸️ 文献グラフ & BibTeX
+      </button>
+
       <!-- Export Dropdown -->
       <div style="position:relative; display:inline-block;">
         <button id="btnExportMenu" class="btn btn-outline" onclick="toggleExportMenu()">
@@ -42,6 +46,9 @@
         <div id="exportDropdown" class="hidden" style="position:absolute; right:0; top:110%; background:white; border:1px solid #dadce0; border-radius:6px; box-shadow:0 4px 12px rgba(0,0,0,0.15); min-width:270px; z-index:50;">
           <a id="exportLinkDocx" href="/api/export/docx?mode=bilingual" class="dropdown-item" style="display:block; padding:11px 14px; font-size:13px; color:#137333; font-weight:700; text-decoration:none; border-bottom:1px solid #eee;" download>
             📝 Word原稿 (.docx) を直接DL
+          </a>
+          <a href="/api/citation/bibtex/export?download=true" class="dropdown-item" style="display:block; padding:10px 14px; font-size:12.5px; color:#1a73e8; font-weight:600; text-decoration:none; border-bottom:1px solid #eee;" download>
+            📚 BibTeX形式 (.bib) をダウンロード
           </a>
           <a id="exportLinkHtml" href="/api/export/html?mode=bilingual" target="_blank" class="dropdown-item" style="display:block; padding:10px 14px; font-size:12.5px; color:#202124; text-decoration:none; border-bottom:1px solid #eee;">
             🖼️ 図表入り論文HTML (印刷・PDF保存可)
@@ -137,6 +144,7 @@
       <div class="panel-toolbar">
         <ul class="nav-tabs">
           <li class="nav-tab inspector-tab-btn active" data-tab="citations">🔍 引用照合</li>
+          <li class="nav-tab inspector-tab-btn" data-tab="text_mining">📊 文書マイニング</li>
           <li class="nav-tab inspector-tab-btn" data-tab="figures">🖼️ 図表・画像照合</li>
           <li class="nav-tab inspector-tab-btn" data-tab="library">📚 参考文献・PubMed</li>
           <li class="nav-tab inspector-tab-btn" data-tab="guidelines">📋 報告規定</li>
@@ -151,34 +159,68 @@
 
   </main>
 
-  <!-- BYOK Settings Modal -->
+  <!-- BYOK & Authorization Settings Modal -->
   <div id="settingsModal" class="modal-overlay hidden">
-    <div class="modal-content">
+    <div class="modal-content" style="max-width: 580px; width: 92vw;">
       <div class="modal-header">
-        <h3 style="font-size:16px; font-weight:600;">⚙️ Gemini API ＆ セキュリティ設定 (BYOK)</h3>
-        <button id="btnCloseSettings" style="background:none; border:none; font-size:18px; cursor:pointer;">&times;</button>
+        <h3 style="font-size:16px; font-weight:700; color:#202124; margin:0; display:flex; align-items:center; gap:6px;">
+          <span>⚙️</span> <span>Gemini AI 接続＆アクセス認証設定</span>
+        </h3>
+        <button id="btnCloseSettings" style="background:none; border:none; font-size:20px; cursor:pointer; color:#5f6368;">&times;</button>
       </div>
 
-      <div class="form-group">
-        <label class="form-label" for="inputApiKey">Google Gemini API キー (BYOK ゼロトラスト管理)</label>
-        <input type="password" id="inputApiKey" class="form-input" placeholder="AIzaSy...">
-        <p class="form-help">
-          APIキーはお使いのブラウザ（<code>localStorage</code>）にのみ保存され、外部サーバーに記録されることは一切ありません。
+      <div style="font-size:12px; color:#5f6368; margin-bottom:14px; line-height:1.5;">
+        本システムでリアルタイムAI推論を利用するには、以下のいずれかの方法を設定してください。
+      </div>
+
+      <!-- Mode 1: Personal Key (BYOK) -->
+      <div style="background:#f8f9fa; border:1px solid #dadce0; border-radius:8px; padding:12px; margin-bottom:14px;">
+        <div style="font-weight:700; font-size:13px; color:#202124; margin-bottom:4px; display:flex; align-items:center; gap:6px;">
+          <span>🔑</span> <span>方法1: ご自身の Gemini API キーを使う (BYOK / 無料)</span>
+        </div>
+        <p style="font-size:11.5px; color:#5f6368; margin-bottom:8px;">
+          Google AI Studio で無料発行したキー（<code>AIzaSy...</code>）を入力します。ブラウザ内のみに保持され、外部サーバーに記録されることは一切ありません。
         </p>
+        <div style="display:flex; gap:8px;">
+          <input type="password" id="inputApiKey" class="form-input" placeholder="AIzaSy..." style="font-size:12px;">
+          <button id="btnTestKey" class="btn btn-outline btn-sm" style="white-space:nowrap;">接続テスト</button>
+        </div>
+        <div id="keyTestResult" style="font-size:11px; margin-top:4px;"></div>
       </div>
 
-      <div style="margin-bottom:16px; display:flex; gap:8px; align-items:center;">
-        <button id="btnTestKey" class="btn btn-outline btn-sm">接続テスト</button>
-        <div id="keyTestResult" style="font-size:12px;"></div>
+      <!-- Mode 2: Admin Role Authorization -->
+      <div style="background:#e8f0fe; border:1px solid #c5d9f8; border-radius:8px; padding:12px; margin-bottom:14px;">
+        <div style="font-weight:700; font-size:13px; color:#1a73e8; margin-bottom:4px; display:flex; align-items:center; gap:6px;">
+          <span>👑</span> <span>方法2: 管理者 (Admin) 権限でホストAIをアンロック</span>
+        </div>
+        <p style="font-size:11.5px; color:#3c4043; margin-bottom:8px;">
+          システム管理者（Admin）の認証を通すことで、サーバーに配備されたホスト Gemini 1.5 を正式な管理者権限として利用できます。
+        </p>
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px; margin-bottom:8px;">
+          <div>
+            <label style="font-size:11px; font-weight:600; color:#5f6368;">管理者ID (User ID)</label>
+            <input type="text" id="inputAdminUser" class="form-input" placeholder="admin" style="font-size:12px; background:white;">
+          </div>
+          <div>
+            <label style="font-size:11px; font-weight:600; color:#5f6368;">管理者パスワード (Password)</label>
+            <input type="password" id="inputAdminPass" class="form-input" placeholder="パスワード..." style="font-size:12px; background:white;">
+          </div>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <button id="btnAdminAuth" class="btn btn-outline btn-sm" onclick="testAdminAuth()" style="border-color:#1a73e8; color:#1a73e8; font-weight:700;">
+            🔐 Admin 権限で認証
+          </button>
+          <div id="adminAuthResult" style="font-size:11px;"></div>
+        </div>
       </div>
 
-      <div style="background:#f8f9fa; border:1px solid #e0e0e0; border-radius:6px; padding:12px; margin-bottom:16px; font-size:12px; color:#555; line-height:1.6;">
-        <strong>🔒 プライバシー・機密保護（Zero-Trust設計）:</strong>
-        <p style="margin-top:4px;">患者の生データや企業の未公開知財は一切送信されません。照合時に送信されるのは、本文中から抽出された特定の主張文と公知の学術論文・判例メタデータのみです。</p>
+      <div style="background:#f1f3f4; border-radius:6px; padding:10px; margin-bottom:16px; font-size:11px; color:#5f6368; line-height:1.5;">
+        <strong>🔒 プライバシー保護:</strong> 患者の生データや未公開知財は送信されません。照合時に送信されるのは、本文中から抽出された特定の主張文と公知文献メタデータのみです。
       </div>
 
       <div style="display:flex; justify-content:flex-end; gap:8px;">
-        <button class="btn btn-primary" id="btnSaveSettings">設定を保存</button>
+        <button class="btn btn-outline btn-sm" onclick="closeSettingsModal()">キャンセル</button>
+        <button class="btn btn-primary btn-sm" id="btnSaveSettings">設定を保存</button>
       </div>
     </div>
   </div>
@@ -200,6 +242,162 @@
     </div>
   </div>
 
+  <!-- Add Annotation & Revision Modal -->
+  <div id="addAnnotationModal" class="modal-overlay hidden">
+    <div class="modal-content" style="max-width: 680px; width: 90vw;">
+      <div class="modal-header">
+        <h3 style="font-size:16px; font-weight:700; color:#202124; margin:0; display:flex; align-items:center; gap:6px;">
+          <span>📝</span> <span>校正マーキング＆修正提案の作成</span>
+        </h3>
+        <button onclick="closeAnnotationModal()" style="background:none; border:none; font-size:20px; cursor:pointer; color:#5f6368;">&times;</button>
+      </div>
+
+      <input type="hidden" id="annSectionId">
+      
+      <div class="form-group">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+          <label class="form-label" style="font-weight:700;">対象セクション & カテゴリ</label>
+          <span id="annSectionNameBadge" class="badge badge-info" style="font-size:11px;">Introduction</span>
+        </div>
+        <select id="annCategorySelect" class="form-input" style="font-size:13px;">
+          <option value="fact_check">⚠️ 一次文献・データとの不整合修正 (Fact-check Revision)</option>
+          <option value="unanchored_claim">📊 未根拠数値への引用・図表アンカー追記 (Anchor Claim)</option>
+          <option value="clarity">✂️ 難解長文の簡潔化・分割 (Clarity & Readability)</option>
+          <option value="grammar">✨ 文法・学術スタイル推敲 (Academic Tone)</option>
+          <option value="general">💬 査読コメント・執筆メモ (General Note)</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" style="font-weight:700;">🔴 修正前の対象テキスト (Original Text in Manuscript)</label>
+        <textarea id="annTargetText" class="form-textarea" rows="2" placeholder="本文中の一致させたい文章を入力またはペースト..." style="font-size:12px;"></textarea>
+      </div>
+
+      <!-- AI Prompt / Author Opinion Box -->
+      <div class="form-group" style="background:#e8f0fe; border:1px solid #c5d9f8; border-radius:8px; padding:12px;">
+        <label class="form-label" style="font-weight:700; color:#1a73e8; display:flex; align-items:center; gap:6px;">
+          <span>🤖</span> <span>AIへの指示・あなたの意見（Prompt to Gemini）</span>
+        </label>
+        <div style="display:flex; gap:8px;">
+          <input type="text" id="annUserInstruction" class="form-input" placeholder="例: 一次文献[2]に合わせて12.1%に修正して / 受動態をやめて簡潔にして / 引用を追記して..." style="font-size:12.5px;">
+          <button id="btnGenerateAiRevision" class="btn btn-primary btn-sm" onclick="generateAiRevisionFromInstruction()" style="white-space:nowrap; font-weight:700;">
+            ✨ AI修正案を生成
+          </button>
+        </div>
+        <div id="aiRevisionExplanation" style="font-size:11px; color:#1a73e8; margin-top:6px; min-height:16px;"></div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" style="font-weight:700;">🟢 修正後の提案文 (Proposed Revision)</label>
+        <textarea id="annSuggestionText" class="form-textarea" rows="3" placeholder="AIが生成した修正案、または直接手動で入力..." style="font-size:12px;"></textarea>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" style="font-weight:700;">💬 修正理由・査読対応メモ (Reason / Response Note)</label>
+        <input type="text" id="annNote" class="form-input" placeholder="例: 一次文献(Smith 2023)のアブストラクト記載値12.1%に合致させるため..." style="font-size:12px;">
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-top:20px; padding-top:12px; border-top:1px solid #eee;">
+        <button class="btn btn-outline btn-sm" onclick="closeAnnotationModal()">キャンセル</button>
+        <div style="display:flex; gap:8px;">
+          <button class="btn btn-outline btn-sm" onclick="saveAnnotationFromModal(false)" style="font-weight:600;" title="後で検討できるようにマーキングカードとして保存">
+            💾 マーキング登録
+          </button>
+          <button class="btn btn-primary btn-sm" onclick="saveAnnotationFromModal(true)" style="background:#137333; border-color:#137333; font-weight:700;" title="その場で本文テキストを直接修正して置換">
+            ⚡ 本文を直接修正 (即座に置換)
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Citation Graph & BibTeX Studio Modal -->
+  <div id="citationGraphModal" class="modal-overlay hidden">
+    <div class="modal-content" style="max-width: 1150px; width: 95vw; height: 88vh; display: flex; flex-direction: column; padding: 20px;">
+      
+      <!-- Modal Header -->
+      <div class="modal-header" style="margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid #e0e0e0; display:flex; justify-content:space-between; align-items:center;">
+        <div style="display:flex; align-items:center; gap: 12px;">
+          <h3 style="font-size:17px; font-weight:700; color:#202124; margin:0; display:flex; align-items:center; gap:8px;">
+            <span>🕸️</span> <span>文献ナレッジグラフ & BibTeX 統合スタジオ</span>
+          </h3>
+          <div id="graphStatsBadge" style="display:flex; gap:6px; font-size:11.5px;"></div>
+        </div>
+        <button onclick="closeCitationGraphModal()" style="background:none; border:none; font-size:22px; cursor:pointer; color:#5f6368;">&times;</button>
+      </div>
+
+      <!-- Toolbar -->
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px; background:#f8f9fa; border:1px solid #dadce0; border-radius:6px; padding:8px 12px;">
+        <div style="display:flex; align-items:center; gap:12px;">
+          <span style="font-size:12px; font-weight:600; color:#5f6368;">表示切替:</span>
+          <label style="font-size:12.5px; cursor:pointer; display:flex; align-items:center; gap:4px;">
+            <input type="checkbox" id="chkShowSections" onchange="toggleSectionNodes(this.checked)">
+            <span>章（セクション）ノード表示</span>
+          </label>
+          <label style="font-size:12.5px; cursor:pointer; display:flex; align-items:center; gap:4px;">
+            <input type="checkbox" id="chkPhysics" checked onchange="toggleGraphPhysics(this.checked)">
+            <span>物理シミュレーション</span>
+          </label>
+        </div>
+
+        <div style="display:flex; align-items:center; gap:6px;">
+          <button class="btn btn-outline btn-sm" onclick="toggleBibtexImportDrawer()" title="BibTeXテキストを貼り付けて文献を取り込む">
+            📥 BibTeXインポート
+          </button>
+          <button class="btn btn-outline btn-sm" onclick="exportBibtexQuick(true)" title="現在の文献リストを.bibファイルとしてダウンロード">
+            📤 .bib ダウンロード
+          </button>
+          <button class="btn btn-outline btn-sm" onclick="exportBibtexQuick(false)" title="BibTeX文字列をクリップボードにコピー">
+            📋 BibTeXコピー
+          </button>
+          <button class="btn btn-outline btn-sm" onclick="resetGraphZoom()" title="全体が見えるようズーム位置をリセット">
+            🔍 全体フィット
+          </button>
+        </div>
+      </div>
+
+      <!-- Collapsible BibTeX Import Drawer -->
+      <div id="bibtexImportDrawer" class="hidden" style="background:#ffffff; border:1.5px dashed #1a73e8; border-radius:8px; padding:12px; margin-bottom:12px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+          <span style="font-size:13px; font-weight:700; color:#1a73e8;">📥 BibTeX / RIS エントリーのインポート</span>
+          <button onclick="toggleBibtexImportDrawer()" style="background:none; border:none; font-size:14px; cursor:pointer; color:#70757a;">閉じる</button>
+        </div>
+        <p style="font-size:11.5px; color:#5f6368; margin-bottom:8px;">
+          Google Scholar、PubMed、ACM、IEEE、Nature 等からコピーした <code>@article{...}</code> や RIS 形式のテキストを貼り付けてください。自動で解析して文献ライブラリに追記し、グラフを再構築します。
+        </p>
+        <textarea id="bibtexInputArea" class="form-textarea" rows="4" placeholder="@article{Smith2024,&#10;  title={Deep Learning for Audio Analysis},&#10;  author={Smith, John and Doe, Jane},&#10;  journal={IEEE Trans},&#10;  year={2024}&#10;}" style="font-family:monospace; font-size:12px;"></textarea>
+        <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:8px;">
+          <button class="btn btn-outline btn-sm" onclick="insertSampleBibtex()">デモ用BibTeX挿入</button>
+          <button class="btn btn-primary btn-sm" onclick="submitBibtexImport()">🚀 文献を追加してグラフ更新</button>
+        </div>
+      </div>
+
+      <!-- Graph Main Layout (Two Column) -->
+      <div style="display: flex; gap: 14px; flex: 1; min-height: 0;">
+        
+        <!-- Graph Canvas Area -->
+        <div style="flex: 7; position: relative; border: 1px solid #dadce0; border-radius: 8px; background: #fafbfc; overflow: hidden; display: flex; flex-direction: column;">
+          <div id="citationGraphCanvas" style="width: 100%; height: 100%;"></div>
+          <div id="graphCanvasOverlay" style="position: absolute; bottom: 10px; left: 12px; background: rgba(255,255,255,0.92); border: 1px solid #e0e0e0; border-radius: 6px; padding: 6px 10px; font-size: 11px; color: #5f6368; pointer-events: none;">
+            <span>💡 青丸: 文献 / 太線: 共引用関係 / 破線: 同一著者 / ドラッグ＆ホイールで操作</span>
+          </div>
+        </div>
+
+        <!-- Node Inspector Sidebar -->
+        <div id="graphNodeDetail" style="flex: 4; border: 1px solid #dadce0; border-radius: 8px; background: white; padding: 14px; overflow-y: auto; display: flex; flex-direction: column;">
+          <div style="text-align: center; color: #9aa0a6; margin-top: 40px;">
+            <div style="font-size: 32px; margin-bottom: 8px;">🕸️</div>
+            <div style="font-size: 13px; font-weight: 600;">ノードを選択してください</div>
+            <div style="font-size: 11.5px; margin-top: 4px;">グラフ上の文献または章（セクション）をクリックすると、詳細なメタデータや共引用関係がここに表示されます。</div>
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+  </div>
+
+  <script src="/static/js/vendor/vis-network.min.js"></script>
   <script src="/static/js/app.js"></script>
 </body>
 </html>

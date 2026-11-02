@@ -53,3 +53,30 @@ def log_action():
     user = payload.get("user", "user")
     entry = record_audit_entry(action, details, user)
     return jsonify({"status": "recorded", "entry": entry})
+
+@audit_bp.route("/api/audit/export/csv", methods=["GET"])
+def export_audit_csv():
+    """Exports activity and revision audit trail as CSV."""
+    import io
+    import csv
+    from flask import Response
+
+    logs = []
+    if AUDIT_LOG_FILE.exists():
+        try:
+            with open(AUDIT_LOG_FILE, "r", encoding="utf-8") as f:
+                logs = json.load(f)
+        except Exception:
+            logs = []
+
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(["Timestamp", "User", "Action", "Details", "IP Address"])
+    for l in logs:
+        writer.writerow([l.get("timestamp", ""), l.get("user", ""), l.get("action", ""), l.get("details", ""), l.get("ip", "")])
+
+    return Response(
+        output.getvalue(),
+        mimetype="text/csv",
+        headers={"Content-Disposition": "attachment; filename=oms_audit_trail.csv"}
+    )

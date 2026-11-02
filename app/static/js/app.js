@@ -10,7 +10,7 @@ let currentInspectorTab = "citations";
 let currentViewMode = "bilingual"; // "bilingual", "en", "ja"
 let currentDomainId = "medical";
 
-// BYOK Key Storage
+// BYOK Key & Admin Authorization Storage
 function getApiKey() {
   return localStorage.getItem("OMS_GEMINI_API_KEY") || "";
 }
@@ -24,16 +24,53 @@ function setApiKey(key) {
   updateApiKeyBadge();
 }
 
+function getAdminAuth() {
+  return {
+    username: localStorage.getItem("OMS_ADMIN_USER") || "",
+    password: localStorage.getItem("OMS_ADMIN_PASS") || ""
+  };
+}
+
+function setAdminAuth(user, pass) {
+  if (user && pass) {
+    localStorage.setItem("OMS_ADMIN_USER", user.trim());
+    localStorage.setItem("OMS_ADMIN_PASS", pass.trim());
+  } else {
+    localStorage.removeItem("OMS_ADMIN_USER");
+    localStorage.removeItem("OMS_ADMIN_PASS");
+  }
+  updateApiKeyBadge();
+}
+
+function getCurrentUserRole() {
+  const admin = getAdminAuth();
+  return (admin.username && admin.password) ? "admin" : "author";
+}
+
 function updateApiKeyBadge() {
   const badge = document.getElementById("apiKeyBadge");
   const key = getApiKey();
+  const admin = getAdminAuth();
+
   if (key) {
     const masked = key.slice(0, 6) + "..." + key.slice(-4);
     badge.className = "badge badge-success";
-    badge.innerHTML = `<span style="font-size:10px;">🟢</span> Gemini 1.5 Flash 接続中 (${masked})`;
+    badge.style.background = "";
+    badge.style.color = "";
+    badge.innerHTML = `<span style="font-size:10px;">🟢</span> 個人キー接続中 (${masked})`;
+    badge.title = "ご自身のGemini APIキーで推論中";
+  } else if (admin.username && admin.password) {
+    badge.className = "badge";
+    badge.style.background = "#137333";
+    badge.style.color = "white";
+    badge.innerHTML = `<span style="font-size:10px;">👑</span> Admin 接続中 (Host Gemini)`;
+    badge.title = "管理者権限（Admin）でホストGeminiキーを利用中";
   } else {
     badge.className = "badge badge-warning";
-    badge.innerHTML = `<span style="font-size:10px;">⚡</span> デモ動作中（クリックでGemini API設定）`;
+    badge.style.background = "";
+    badge.style.color = "";
+    badge.innerHTML = `<span style="font-size:10px;">⚡</span> デモ動作中（クリックでキー設定またはAdmin認証）`;
+    badge.title = "クリックしてAPIキーまたは管理者ログインを設定";
   }
 }
 
@@ -74,6 +111,11 @@ function setupEventListeners() {
   document.getElementById("btnRenumber").addEventListener("click", renumberCitations);
   document.getElementById("btnResetDemo").addEventListener("click", resetDemoData);
   document.getElementById("btnSaveDoc").addEventListener("click", saveCurrentManuscript);
+
+  const btnOpenGraph = document.getElementById("btnOpenGraph");
+  if (btnOpenGraph) {
+    btnOpenGraph.addEventListener("click", openCitationGraphModal);
+  }
 
   // Close dropdown on outside click
   window.addEventListener("click", (e) => {
@@ -194,6 +236,18 @@ function formatMarkdownToHtml(text) {
   // Citations: [1], [2-4], [5]
   html = html.replace(/\[(\d+(?:[–\-,\s]+\d+)*)\]/g, '<span style="color:#1a73e8; font-weight:700; background:#e8f0fe; padding:2px 5px; border-radius:4px; font-size:11.5px;">[$1]</span>');
 
+  // Annotation Highlights in Preview Mode
+  if (manuscriptData && manuscriptData.annotations) {
+    manuscriptData.annotations.forEach(ann => {
+      if (ann.status === "pending" && ann.target_text) {
+        const escTarget = escapeHtml(ann.target_text);
+        if (html.includes(escTarget)) {
+          html = html.replace(escTarget, `<mark style="background:#fff275; padding:2px 4px; border-radius:3px; border-bottom:2px solid #e37400; cursor:help;" title="📝 修正提案あり: ${escapeHtml(ann.note || ann.suggestion_text)}">${escTarget}</mark>`);
+        }
+      }
+    });
+  }
+
   // Bold: **text**
   html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
 
@@ -298,6 +352,7 @@ function renderManuscriptEditor() {
           <span>📄</span> ${escapeHtml(sec.heading)}
         </div>
         <div class="section-tools">
+          <button class="btn btn-outline btn-sm" onclick="openAnnotationModal('${sec.id}')" title="このセクションに校正マーキング・修正提案を作成" style="border-color:#1a73e8; color:#1a73e8; font-weight:600;">📝 修正マーキング</button>
           <button class="btn btn-outline btn-sm" onclick="openInsertFigureModal('${sec.id}')" title="このセクションに図表（Figure）を挿入">🖼️ 図表挿入</button>
           <button class="btn btn-outline btn-sm" onclick="refineSection('${sec.id}', 'ama_polish')" title="格調高い学術スタイルに推敲">✨ 学術推敲</button>
           <button class="btn btn-outline btn-sm" onclick="refineSection('${sec.id}', 'concise')" title="意味を保ったまま英文を約20%簡潔化">✂️ 20%簡潔化</button>
@@ -305,6 +360,7 @@ function renderManuscriptEditor() {
         </div>
       </div>
       ${bodyHtml}
+      ${renderSectionAnnotationsHtml(sec.id)}
     `;
     container.appendChild(card);
   });
@@ -384,6 +440,8 @@ function renderInspectorContent() {
 
   if (currentInspectorTab === "citations") {
     renderCitationsInspector(container);
+  } else if (currentInspectorTab === "text_mining") {
+    renderTextMiningInspector(container);
   } else if (currentInspectorTab === "figures") {
     renderFiguresInspector(container);
   } else if (currentInspectorTab === "library") {
@@ -697,7 +755,9 @@ async function auditFigureLive(figId, figNumber) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         figure_id: figId,
-        api_key: getApiKey()
+        api_key: getApiKey(),
+        admin_user: getAdminAuth().username,
+        admin_pass: getAdminAuth().password
       })
     });
     const data = await res.json();
@@ -969,7 +1029,9 @@ async function verifyClaimFact(pairIdx, refId, claimSentence) {
       body: JSON.stringify({
         ref_id: refId,
         claim_sentence: claimSentence,
-        api_key: getApiKey()
+        api_key: getApiKey(),
+        admin_user: getAdminAuth().username,
+        admin_pass: getAdminAuth().password
       })
     });
     const data = await res.json();
@@ -1085,7 +1147,9 @@ async function refineSection(sectionId, mode) {
       body: JSON.stringify({
         text: originalText,
         mode: mode,
-        api_key: getApiKey()
+        api_key: getApiKey(),
+        admin_user: getAdminAuth().username,
+        admin_pass: getAdminAuth().password
       })
     });
     const result = await res.json();
@@ -1154,32 +1218,88 @@ function renderGuidelinesTab(container) {
 }
 
 async function renderAuditTrailTab(container) {
-  container.innerHTML = `<div style="font-size:12px; color:#666;">監査ログを読み込み中...</div>`;
+  container.innerHTML = `<div style="font-size:12px; color:#666; text-align:center; padding:20px;"><span class="spinner" style="border-top-color:#1a73e8;"></span> 監査ログを読み込み中...</div>`;
   try {
     const res = await fetch("/api/audit/logs");
     const logs = await res.json();
-    container.innerHTML = `<div style="font-weight:600; font-size:14px; margin-bottom:12px;">🛡️ 改ざん防止 監査ログ (Tamper-Proof Audit Trail)</div>`;
-    
+
+    container.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; padding-bottom:8px; border-bottom:1px solid #dadce0;">
+        <div>
+          <div style="font-weight:700; font-size:14px; color:#202124; display:flex; align-items:center; gap:6px;">
+            <span>🛡️</span> <span>改ざん防止 監査台帳＆作業ログ (Audit Trail)</span>
+          </div>
+          <div style="font-size:11.5px; color:#5f6368;">GitHubリポジトリのように全執筆・修正履歴を記録</div>
+        </div>
+        <a href="/api/audit/export/csv" class="btn btn-outline btn-sm" download style="text-decoration:none; display:inline-flex; align-items:center; gap:4px; font-weight:600;">
+          📥 監査ログCSV出力
+        </a>
+      </div>
+    `;
+
     if (logs.length === 0) {
-      container.innerHTML += `<p style="font-size:12px; color:#777;">まだ記録された操作はありません。</p>`;
+      container.innerHTML += `<p style="font-size:12px; color:#777; text-align:center; padding:20px;">まだ記録された操作はありません。</p>`;
       return;
     }
 
-    logs.slice(0, 20).forEach(log => {
+    const timelineContainer = document.createElement("div");
+    timelineContainer.style = "position:relative; padding-left:20px; border-left:2px solid #e8eaed; margin-left:8px;";
+
+    logs.forEach(log => {
+      let icon = "⚡";
+      let badgeBg = "#e8f0fe";
+      let badgeColor = "#1a73e8";
+
+      if (log.action.includes("修正") || log.action.includes("Revision") || log.action.includes("マーキング")) {
+        icon = "📝";
+        badgeBg = "#fef7e0";
+        badgeColor = "#b06000";
+      } else if (log.action.includes("適用") || log.action.includes("Applied")) {
+        icon = "✅";
+        badgeBg = "#e6f4ea";
+        badgeColor = "#137333";
+      } else if (log.action.includes("保存") || log.action.includes("Save")) {
+        icon = "💾";
+        badgeBg = "#e8f0fe";
+        badgeColor = "#1a73e8";
+      } else if (log.action.includes("インポート") || log.action.includes("Import")) {
+        icon = "📥";
+        badgeBg = "#f3e8fd";
+        badgeColor = "#7627bb";
+      } else if (log.action.includes("ソート") || log.action.includes("採番")) {
+        icon = "🔄";
+        badgeBg = "#e8f0fe";
+        badgeColor = "#1a73e8";
+      }
+
       const item = document.createElement("div");
-      item.style = "border-bottom: 1px solid #eee; padding: 8px 0; font-size:12px;";
+      item.style = "position:relative; margin-bottom:14px; padding-bottom:12px; border-bottom:1px solid #f1f3f4;";
       item.innerHTML = `
-        <div style="display:flex; justify-content:space-between; color:#888; font-size:11px;">
-          <span>${escapeHtml(log.timestamp)}</span>
-          <span class="badge badge-info" style="font-size:10px;">${escapeHtml(log.user)}</span>
+        <!-- Timeline Dot -->
+        <div style="position:absolute; left:-27px; top:2px; width:12px; height:12px; border-radius:50%; background:${badgeColor}; border:2px solid white; box-shadow:0 0 0 1px #dadce0;"></div>
+        
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+          <div style="font-size:12.5px; font-weight:700; color:#202124; display:flex; align-items:center; gap:6px;">
+            <span>${icon}</span> <span>${escapeHtml(log.action)}</span>
+          </div>
+          <span style="font-size:11px; color:#80868b; font-family:monospace;">${escapeHtml(log.timestamp)}</span>
         </div>
-        <div style="font-weight:600; color:#333; margin-top:2px;">${escapeHtml(log.action)}</div>
-        <div style="color:#666;">${escapeHtml(log.details)}</div>
+        
+        <div style="font-size:12px; color:#3c4043; line-height:1.45; background:#f8f9fa; border:1px solid #e8eaed; border-radius:6px; padding:6px 10px; margin-top:4px;">
+          ${escapeHtml(log.details || '')}
+        </div>
+        
+        <div style="font-size:10.5px; color:#80868b; margin-top:4px; display:flex; justify-content:space-between;">
+          <span>操作者: <strong>${escapeHtml(log.user || 'author')}</strong></span>
+          <span>IP: ${escapeHtml(log.ip || 'local')}</span>
+        </div>
       `;
-      container.appendChild(item);
+      timelineContainer.appendChild(item);
     });
+
+    container.appendChild(timelineContainer);
   } catch (err) {
-    container.innerHTML = `<div style="color:red; font-size:12px;">ログ読み込み失敗</div>`;
+    container.innerHTML = `<div style="color:red; font-size:12px;">ログ読み込み失敗: ${err.message}</div>`;
   }
 }
 
@@ -1195,20 +1315,32 @@ async function resetDemoData() {
   alert("デモデータを初期状態に復元しました！");
 }
 
-// BYOK Modal Helpers
+// Settings & Authorization Modal Helpers
 function openSettingsModal() {
   document.getElementById("inputApiKey").value = getApiKey();
+  const auth = getAdminAuth();
+  const userInput = document.getElementById("inputAdminUser");
+  const passInput = document.getElementById("inputAdminPass");
+  if (userInput) userInput.value = auth.username;
+  if (passInput) passInput.value = auth.password;
   document.getElementById("settingsModal").classList.remove("hidden");
 }
 
 function closeSettingsModal() {
   document.getElementById("settingsModal").classList.add("hidden");
   document.getElementById("keyTestResult").innerHTML = "";
+  const adminRes = document.getElementById("adminAuthResult");
+  if (adminRes) adminRes.innerHTML = "";
 }
 
 function saveSettings() {
   const key = document.getElementById("inputApiKey").value;
   setApiKey(key);
+  const userInput = document.getElementById("inputAdminUser");
+  const passInput = document.getElementById("inputAdminPass");
+  if (userInput && passInput) {
+    setAdminAuth(userInput.value, passInput.value);
+  }
   closeSettingsModal();
 }
 
@@ -1230,7 +1362,40 @@ async function testApiKey() {
       resDiv.innerHTML = `<span style="color:red;">✕ 接続失敗: ${escapeHtml(data.message)}</span>`;
     }
   } catch (err) {
-    resDiv.innerHTML = `<span style="color:red;">✕ ネットワークエラー: ${escapeHtml(err.message)}</span>`;
+    resDiv.innerHTML = `<span style="color:red;">通信エラー: ${escapeHtml(err.message)}</span>`;
+  }
+}
+
+async function testAdminAuth() {
+  const userInput = document.getElementById("inputAdminUser");
+  const passInput = document.getElementById("inputAdminPass");
+  const user = userInput ? userInput.value.trim() : "";
+  const pass = passInput ? passInput.value.trim() : "";
+  const resDiv = document.getElementById("adminAuthResult");
+  if (!resDiv) return;
+
+  if (!user || !pass) {
+    resDiv.innerHTML = `<span style="color:#d93025; font-weight:600;">管理者IDとパスワードを入力してください。</span>`;
+    return;
+  }
+
+  resDiv.innerHTML = `<span class="spinner" style="border-top-color:#1a73e8;"></span> 管理者権限を照合中...`;
+
+  try {
+    const res = await fetch("/api/ai/admin_auth", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: user, password: pass })
+    });
+    const data = await res.json();
+    if (data.valid) {
+      setAdminAuth(user, pass);
+      resDiv.innerHTML = `<span style="color:#137333; font-weight:700;">${escapeHtml(data.message)}</span>`;
+    } else {
+      resDiv.innerHTML = `<span style="color:#d93025; font-weight:600;">${escapeHtml(data.message)}</span>`;
+    }
+  } catch (err) {
+    resDiv.innerHTML = `<span style="color:#d93025;">通信エラー: ${escapeHtml(err.message)}</span>`;
   }
 }
 
@@ -1341,4 +1506,1015 @@ function insertFigureIntoSection(fig, sectionId) {
   }
 
   alert(`図表『${fig.number || 'Figure'}』を ${sectionId} セクションに挿入しました！\n「👁️ 図表プレビュー」タブで確認し、「💾 原稿を保存」で変更を確定できます。`);
+}
+
+/* ==========================================================================
+   Citation Network & BibTeX Studio Controller (Connected Papers / Vis.js)
+   ========================================================================== */
+
+let citationNetwork = null;
+let rawGraphData = null;
+let showSectionNodesFlag = false;
+let physicsEnabledFlag = true;
+
+async function openCitationGraphModal() {
+  const modal = document.getElementById("citationGraphModal");
+  if (!modal) return;
+  modal.classList.remove("hidden");
+  await loadAndRenderCitationGraph();
+}
+
+function closeCitationGraphModal() {
+  const modal = document.getElementById("citationGraphModal");
+  if (modal) modal.classList.add("hidden");
+}
+
+async function loadAndRenderCitationGraph() {
+  const canvas = document.getElementById("citationGraphCanvas");
+  const statsContainer = document.getElementById("graphStatsBadge");
+  if (!canvas) return;
+
+  canvas.innerHTML = `
+    <div style="display:flex; height:100%; align-items:center; justify-content:center; color:#5f6368; gap:8px;">
+      <span class="spinner" style="border-top-color:#1a73e8;"></span>
+      <span>文献ネットワークと共引用関係を解析中...</span>
+    </div>
+  `;
+
+  try {
+    const res = await fetch("/api/citation/graph");
+    if (!res.ok) throw new Error("グラフデータの取得に失敗しました");
+    rawGraphData = await res.json();
+
+    const s = rawGraphData.stats || {};
+    if (statsContainer) {
+      statsContainer.innerHTML = `
+        <span class="badge badge-info" style="font-size:11px;">全文献: ${s.total_references || 0}件</span>
+        <span class="badge badge-success" style="font-size:11px;">本文引用済: ${s.cited_references || 0}件</span>
+        <span class="badge" style="background:#fce8e6; color:#c5221f; font-size:11px;">未引用: ${s.uncited_references || 0}件</span>
+        <span class="badge" style="background:#e8f0fe; color:#1a73e8; font-size:11px;">共引用ペア: ${s.co_citation_pairs || 0}組</span>
+      `;
+    }
+
+    renderVisNetwork();
+  } catch (err) {
+    canvas.innerHTML = `
+      <div style="padding:20px; color:#d93025; text-align:center;">
+        <p>⚠️ グラフの描画中にエラーが発生しました: ${err.message}</p>
+        <button class="btn btn-outline btn-sm" onclick="loadAndRenderCitationGraph()">再試行</button>
+      </div>
+    `;
+  }
+}
+
+function renderVisNetwork() {
+  const canvas = document.getElementById("citationGraphCanvas");
+  if (!canvas || !rawGraphData || typeof vis === "undefined") return;
+
+  canvas.innerHTML = "";
+
+  let nodesList = [...(rawGraphData.reference_nodes || [])];
+  if (showSectionNodesFlag && rawGraphData.section_nodes) {
+    nodesList = nodesList.concat(rawGraphData.section_nodes);
+  }
+
+  let edgesList = [...(rawGraphData.co_citation_edges || [])];
+  if (showSectionNodesFlag && rawGraphData.section_edges) {
+    edgesList = edgesList.concat(rawGraphData.section_edges);
+  }
+
+  const nodes = new vis.DataSet(nodesList);
+  const edges = new vis.DataSet(edgesList);
+
+  const options = {
+    nodes: {
+      shape: "dot",
+      scaling: { min: 14, max: 32 },
+      shadow: { enabled: true, color: "rgba(0,0,0,0.08)", size: 4, x: 2, y: 2 }
+    },
+    edges: {
+      smooth: { type: "continuous", roundness: 0.3 }
+    },
+    physics: {
+      enabled: physicsEnabledFlag,
+      solver: "forceAtlas2Based",
+      forceAtlas2Based: {
+        gravitationalConstant: -45,
+        centralGravity: 0.015,
+        springLength: 120,
+        springConstant: 0.08,
+        damping: 0.45
+      },
+      stabilization: { iterations: 120 }
+    },
+    interaction: {
+      hover: true,
+      tooltipDelay: 120,
+      zoomView: true,
+      dragView: true,
+      selectConnectedEdges: true
+    }
+  };
+
+  citationNetwork = new vis.Network(canvas, { nodes, edges }, options);
+
+  citationNetwork.on("click", (params) => {
+    if (params.nodes && params.nodes.length > 0) {
+      const selectedId = params.nodes[0];
+      const clickedNode = nodesList.find(n => n.id === selectedId);
+      if (clickedNode) {
+        renderGraphNodeDetail(clickedNode);
+      }
+    }
+  });
+
+  if (rawGraphData.reference_nodes && rawGraphData.reference_nodes.length > 0) {
+    renderGraphNodeDetail(rawGraphData.reference_nodes[0]);
+  }
+}
+
+function renderGraphNodeDetail(node) {
+  const container = document.getElementById("graphNodeDetail");
+  if (!container) return;
+
+  if (node.node_type === "section") {
+    const meta = node.meta || {};
+    container.innerHTML = `
+      <div style="border-bottom:1px solid #dadce0; padding-bottom:10px; margin-bottom:12px;">
+        <span class="badge badge-info" style="font-size:11px; margin-bottom:6px; display:inline-block;">セクションノード</span>
+        <h4 style="font-size:15px; font-weight:700; color:#202124; margin:0 0 4px 0;">${node.label}</h4>
+        <div style="font-size:12px; color:#5f6368;">本文構成要素</div>
+      </div>
+      <div style="font-size:12.5px; line-height:1.6; color:#3c4043; margin-bottom:14px;">
+        このセクションでは <strong>${meta.ref_count || 0} 件</strong> の参考文献が引用されています。
+      </div>
+      <button class="btn btn-outline btn-sm" onclick="jumpToSection('${meta.section_id}')" style="width:100%;">
+        📝 エディタでこの章を表示
+      </button>
+    `;
+    return;
+  }
+
+  const meta = node.meta || {};
+  const authorsStr = (meta.authors && meta.authors.length > 0) ? meta.authors.join(", ") : "著者情報なし";
+  const sectionsStr = (meta.sections_cited && meta.sections_cited.length > 0) 
+    ? meta.sections_cited.map(s => `<span class="badge" style="background:#e8f0fe; color:#1a73e8; margin-right:4px;">${s}</span>`).join(" ")
+    : `<span style="color:#9aa0a6;">本文での引用なし（未引用）</span>`;
+
+  let coCitedRefs = [];
+  if (rawGraphData && rawGraphData.co_citation_edges) {
+    rawGraphData.co_citation_edges.forEach(e => {
+      let targetRefId = null;
+      if (e.from === node.id) targetRefId = e.to;
+      else if (e.to === node.id) targetRefId = e.from;
+
+      if (targetRefId) {
+        const targetNode = rawGraphData.reference_nodes.find(n => n.id === targetRefId);
+        if (targetNode) {
+          coCitedRefs.push({
+            id: targetNode.id,
+            label: targetNode.label,
+            title: targetNode.meta?.title || targetNode.label,
+            weight: e.value
+          });
+        }
+      }
+    });
+  }
+
+  container.innerHTML = `
+    <div style="border-bottom:1px solid #dadce0; padding-bottom:10px; margin-bottom:12px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+        <span class="badge badge-primary" style="font-size:11px; font-weight:700;">文献 ID: [${meta.id}]</span>
+        <span style="font-size:11.5px; font-weight:600; color:#137333;">引用回数: ${meta.citation_count || 0}回</span>
+      </div>
+      <h4 style="font-size:14px; font-weight:700; color:#202124; line-height:1.4; margin:0 0 6px 0;">
+        ${meta.title}
+      </h4>
+      <div style="font-size:12px; color:#5f6368; line-height:1.4;">
+        <strong>著者:</strong> ${authorsStr}<br>
+        <strong>掲載誌:</strong> <em>${meta.journal || 'N/A'}</em> ${meta.year ? `(${meta.year})` : ''}
+        ${meta.volume ? `; ${meta.volume}` : ''}${meta.issue ? `(${meta.issue})` : ''}${meta.pages ? `: ${meta.pages}` : ''}
+      </div>
+    </div>
+
+    <div style="margin-bottom:12px;">
+      <div style="font-size:11.5px; font-weight:700; color:#5f6368; text-transform:uppercase; margin-bottom:4px;">引用箇所（セクション）:</div>
+      <div style="font-size:12px;">${sectionsStr}</div>
+    </div>
+
+    <div style="margin-bottom:14px;">
+      <div style="font-size:11.5px; font-weight:700; color:#5f6368; text-transform:uppercase; margin-bottom:6px;">共引用関係 (${coCitedRefs.length}件):</div>
+      ${coCitedRefs.length > 0 ? `
+        <div style="display:flex; flex-direction:column; gap:4px; max-height:120px; overflow-y:auto;">
+          ${coCitedRefs.map(c => `
+            <div onclick="focusGraphNode('${c.id}')" style="background:#f8f9fa; border:1px solid #e0e0e0; border-radius:4px; padding:4px 8px; font-size:11.5px; cursor:pointer; display:flex; justify-content:space-between; align-items:center;" title="${c.title}">
+              <span style="font-weight:600; color:#1a73e8;">${c.label}</span>
+              <span style="color:#5f6368; font-size:10.5px;">共起 ${c.weight}回</span>
+            </div>
+          `).join("")}
+        </div>
+      ` : '<div style="font-size:11.5px; color:#9aa0a6;">他の文献と同時に引用されたセクションはありません</div>'}
+    </div>
+
+    <div style="margin-bottom:14px; flex:1; min-height:80px; overflow-y:auto; background:#f8f9fa; border:1px solid #e8eaed; border-radius:6px; padding:10px;">
+      <div style="font-size:11px; font-weight:700; color:#5f6368; text-transform:uppercase; margin-bottom:4px;">アブストラクト (Abstract):</div>
+      <div style="font-size:11.5px; color:#3c4043; line-height:1.5;">
+        ${meta.abstract ? meta.abstract : '<em style="color:#9aa0a6;">アブストラクト情報が登録されていません</em>'}
+      </div>
+    </div>
+
+    <div style="display:flex; flex-direction:column; gap:6px; margin-top:auto;">
+      ${meta.doi ? `
+        <a href="https://doi.org/${meta.doi}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="text-align:center; text-decoration:none;">
+          🌐 DOIリンクを開く (${meta.doi})
+        </a>
+      ` : ''}
+      <button class="btn btn-primary btn-sm" onclick="runFactCheckForRef(${meta.id})">
+        🔍 この文献のファクトチェックを実行
+      </button>
+    </div>
+  `;
+}
+
+function focusGraphNode(nodeId) {
+  if (!citationNetwork) return;
+  citationNetwork.focus(nodeId, {
+    scale: 1.2,
+    animation: { duration: 600, easingFunction: "easeInOutQuad" }
+  });
+  citationNetwork.selectNodes([nodeId]);
+
+  if (rawGraphData && rawGraphData.reference_nodes) {
+    const target = rawGraphData.reference_nodes.find(n => n.id === nodeId);
+    if (target) renderGraphNodeDetail(target);
+  }
+}
+
+function toggleSectionNodes(checked) {
+  showSectionNodesFlag = checked;
+  renderVisNetwork();
+}
+
+function toggleGraphPhysics(checked) {
+  physicsEnabledFlag = checked;
+  if (citationNetwork) {
+    citationNetwork.setOptions({ physics: { enabled: checked } });
+  }
+}
+
+function resetGraphZoom() {
+  if (citationNetwork) {
+    citationNetwork.fit({ animation: { duration: 500, easingFunction: "easeInOutQuad" } });
+  }
+}
+
+function toggleBibtexImportDrawer() {
+  const drawer = document.getElementById("bibtexImportDrawer");
+  if (drawer) {
+    drawer.classList.toggle("hidden");
+  }
+}
+
+function insertSampleBibtex() {
+  const textarea = document.getElementById("bibtexInputArea");
+  if (!textarea) return;
+  textarea.value = `@article{Vaswani2017,
+  title = {Attention Is All You Need},
+  author = {Vaswani, Ashish and Shazeer, Noam and Parmar, Niki and Uszkoreit, Jakob and Jones, Llion and Gomez, Aidan N and Kaiser, Lukasz and Polosukhin, Illia},
+  journal = {Advances in Neural Information Processing Systems (NeurIPS)},
+  year = {2017},
+  volume = {30},
+  pages = {5998-6008},
+  doi = {10.48550/arXiv.1706.03762},
+  abstract = {The dominant sequence transduction models are based on complex recurrent or convolutional neural networks. We propose the Transformer, a novel model architecture eschewing recurrence and entirely relying on an attention mechanism to draw global dependencies.}
+}`;
+}
+
+async function submitBibtexImport() {
+  const textarea = document.getElementById("bibtexInputArea");
+  const text = textarea ? textarea.value.trim() : "";
+  if (!text) {
+    alert("BibTeXエントリーを入力してください。");
+    return;
+  }
+
+  try {
+    const res = await fetch("/api/citation/bibtex/import", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ bibtex: text })
+    });
+    const data = await res.json();
+    if (data.status === "success") {
+      alert(`🎉 ${data.added_count} 件の文献をライブラリに追加しました！（総登録文献数: ${data.total_references}件）`);
+      if (textarea) textarea.value = "";
+      toggleBibtexImportDrawer();
+      await loadReferences();
+      await loadAndRenderCitationGraph();
+      renderInspectorContent();
+    } else {
+      alert("インポート失敗: " + (data.error || "無効なBibTeX形式です"));
+    }
+  } catch (err) {
+    alert("通信エラー: " + err.message);
+  }
+}
+
+async function exportBibtexQuick(asFile) {
+  if (asFile) {
+    window.location.href = "/api/citation/bibtex/export?download=true";
+    return;
+  }
+
+  try {
+    const res = await fetch("/api/citation/bibtex/export");
+    const data = await res.json();
+    if (data.status === "success" && data.bibtex) {
+      await navigator.clipboard.writeText(data.bibtex);
+      alert(`📋 全 ${data.total_references} 件のBibTeXをクリップボードにコピーしました！`);
+    } else {
+      alert("エクスポート対象の文献がありません。");
+    }
+  } catch (err) {
+    alert("コピーに失敗しました: " + err.message);
+  }
+}
+
+function jumpToSection(sectionId) {
+  closeCitationGraphModal();
+  const el = document.getElementById(`card-${sectionId}`);
+  if (el) {
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    el.style.boxShadow = "0 0 0 3px #1a73e8";
+    setTimeout(() => { el.style.boxShadow = ""; }, 2000);
+  }
+}
+
+async function runFactCheckForRef(refId) {
+  closeCitationGraphModal();
+  document.querySelectorAll(".inspector-tab-btn").forEach(b => b.classList.remove("active"));
+  const citTab = document.querySelector('.inspector-tab-btn[data-tab="citations"]');
+  if (citTab) citTab.classList.add("active");
+  currentInspectorTab = "citations";
+  renderInspectorContent();
+
+  const inspector = document.getElementById("inspectorContentContainer");
+  if (inspector) {
+    inspector.scrollIntoView({ behavior: "smooth" });
+  }
+
+  if (!auditReport) {
+    await runCitationAudit();
+  }
+}
+
+/* ==========================================================================
+   Text Mining & Readability Diagnostics Inspector
+   ========================================================================== */
+
+let textMiningData = null;
+
+async function renderTextMiningInspector(container) {
+  container.innerHTML = `
+    <div style="text-align:center; padding:40px 20px; color:#5f6368;">
+      <span class="spinner" style="border-top-color:#1a73e8; width:20px; height:20px; margin-bottom:8px;"></span>
+      <div style="font-size:13px; font-weight:600;">自然言語処理＆テキストマイニング解析中...</div>
+      <div style="font-size:11.5px; color:#80868b; margin-top:4px;">可読性・構文長・未根拠クレーム・学術トーンを抽出しています</div>
+    </div>
+  `;
+
+  try {
+    const res = await fetch("/api/manuscript/text_mining");
+    if (!res.ok) throw new Error("テキストマイニングデータの取得に失敗しました");
+    textMiningData = await res.json();
+
+    const m = textMiningData.metrics || {};
+    const ungrounded = textMiningData.ungrounded_claims || [];
+    const longSentences = textMiningData.long_sentences || [];
+    const overclaims = textMiningData.overclaims || [];
+    const keywords = textMiningData.top_keywords || [];
+    const sections = textMiningData.section_breakdown || [];
+
+    const ungroundedColor = ungrounded.length > 0 ? "#c5221f" : "#137333";
+    const ungroundedBg = ungrounded.length > 0 ? "#fce8e6" : "#e6f4ea";
+    const longColor = longSentences.length > 0 ? "#b06000" : "#137333";
+    const longBg = longSentences.length > 0 ? "#fef7e0" : "#e6f4ea";
+
+    container.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; padding-bottom:10px; border-bottom:1px solid #dadce0;">
+        <div>
+          <div style="font-size:14px; font-weight:700; color:#202124; display:flex; align-items:center; gap:6px;">
+            <span>📊</span> <span>テキストマイニング＆原稿品質診断</span>
+          </div>
+          <div style="font-size:11.5px; color:#5f6368;">自然言語処理による構文・エビデンス・トーンの客観的定量精査</div>
+        </div>
+        <button class="btn btn-outline btn-sm" onclick="renderTextMiningInspector(document.getElementById('inspectorContentContainer'))" title="最新の原稿テキストで再解析">
+          🔄 再解析
+        </button>
+      </div>
+
+      <div style="display:grid; grid-template-columns:repeat(2, 1fr); gap:10px; margin-bottom:18px;">
+        <div style="background:#f8f9fa; border:1px solid #dadce0; border-radius:8px; padding:10px 12px;">
+          <div style="font-size:11px; font-weight:700; color:#5f6368; text-transform:uppercase;">可読性水準 (Flesch-Kincaid)</div>
+          <div style="font-size:18px; font-weight:800; color:#1a73e8; margin:2px 0;">Grade ${m.fk_grade_level}</div>
+          <div style="font-size:11px; color:#3c4043; line-height:1.3;">
+            <span class="badge badge-${m.readability_status}" style="font-size:10px; padding:2px 6px;">${m.readability_eval}</span>
+          </div>
+        </div>
+
+        <div style="background:#f8f9fa; border:1px solid #dadce0; border-radius:8px; padding:10px 12px;">
+          <div style="font-size:11px; font-weight:700; color:#5f6368; text-transform:uppercase;">文長・ボリューム</div>
+          <div style="font-size:18px; font-weight:800; color:#202124; margin:2px 0;">
+            ${m.avg_sentence_length} <span style="font-size:12px; font-weight:600; color:#5f6368;">語 / 文</span>
+          </div>
+          <div style="font-size:11px; color:#5f6368;">
+            総単語: <strong>${m.total_words}</strong> 語 / 総文数: <strong>${m.total_sentences}</strong> 文
+          </div>
+        </div>
+
+        <div style="background:${ungroundedBg}; border:1px solid ${ungroundedColor}40; border-radius:8px; padding:10px 12px;">
+          <div style="font-size:11px; font-weight:700; color:${ungroundedColor}; text-transform:uppercase;">未根拠な数値主張</div>
+          <div style="font-size:18px; font-weight:800; color:${ungroundedColor}; margin:2px 0;">
+            ${ungrounded.length} <span style="font-size:12px; font-weight:600;">箇所</span>
+          </div>
+          <div style="font-size:11px; color:${ungroundedColor};">
+            ${ungrounded.length === 0 ? '✓ 全数値に引用/図表参照あり' : '⚠️ 引用またはFigure参照の付与が必要'}
+          </div>
+        </div>
+
+        <div style="background:${longBg}; border:1px solid ${longColor}40; border-radius:8px; padding:10px 12px;">
+          <div style="font-size:11px; font-weight:700; color:${longColor}; text-transform:uppercase;">難解長文 (35語以上)</div>
+          <div style="font-size:18px; font-weight:800; color:${longColor}; margin:2px 0;">
+            ${longSentences.length} <span style="font-size:12px; font-weight:600;">箇所</span>
+          </div>
+          <div style="font-size:11px; color:${longColor};">
+            ${longSentences.length === 0 ? '✓ 読みやすい簡潔な文構造' : '分割・リファクタリング推奨'}
+          </div>
+        </div>
+      </div>
+
+      <!-- Ungrounded Empirical Claims -->
+      <div style="background:white; border:1px solid #dadce0; border-radius:8px; padding:14px; margin-bottom:14px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+          <div style="font-size:13px; font-weight:700; color:#202124; display:flex; align-items:center; gap:6px;">
+            <span>⚠️</span> <span>未根拠な数値主張の検出 (Unanchored Claims: ${ungrounded.length}件)</span>
+          </div>
+          <span style="font-size:11px; color:#5f6368;">数値を含むが引用符 [X] や図表参照がない文</span>
+        </div>
+
+        ${ungrounded.length === 0 ? `
+          <div style="background:#e6f4ea; border-radius:6px; padding:10px 14px; font-size:12px; color:#137333;">
+            ✓ 素晴らしいです！本文中のすべての定量的数値主張（%、p値、AUC等）に引用文献または図表参照が付帯しています。
+          </div>
+        ` : `
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            ${ungrounded.map(u => `
+              <div style="background:#fff8f6; border-left:4px solid #c5221f; border-top:1px solid #fce8e6; border-right:1px solid #fce8e6; border-bottom:1px solid #fce8e6; border-radius:0 6px 6px 0; padding:10px 12px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                  <span class="badge" style="background:#fce8e6; color:#c5221f; font-size:10.5px; font-weight:700;">章: ${u.section}</span>
+                  <div style="display:flex; gap:4px;">
+                    ${(u.detected_metrics || []).map(m => `<span style="background:#fad2cf; color:#a50e0e; font-size:10px; font-weight:700; padding:1px 5px; border-radius:3px;">${m}</span>`).join("")}
+                  </div>
+                </div>
+                <div style="font-size:12px; color:#202124; line-height:1.45; font-style:italic; margin-bottom:6px;">
+                  "${u.sentence}"
+                </div>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-top:6px; padding-top:6px; border-top:1px dashed #fad2cf;">
+                  <div style="font-size:11px; color:#c5221f; font-weight:600;">
+                    💡 改善推奨: ${u.recommendation}
+                  </div>
+                  <button class="btn btn-outline btn-sm" onclick="openAnnotationFromMining('${encodeURIComponent(u.section)}', '${encodeURIComponent(u.sentence)}', 'unanchored_claim')" style="font-size:11px; padding:2px 8px; border-color:#c5221f; color:#c5221f; font-weight:600;">
+                    📝 修正マーキングを作成
+                  </button>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        `}
+      </div>
+
+      <!-- Long Sentences -->
+      <div style="background:white; border:1px solid #dadce0; border-radius:8px; padding:14px; margin-bottom:14px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+          <div style="font-size:13px; font-weight:700; color:#202124; display:flex; align-items:center; gap:6px;">
+            <span>📏</span> <span>難解長文の検出 (35語以上: ${longSentences.length}件)</span>
+          </div>
+          <span style="font-size:11px; color:#5f6368;">一文が長すぎると査読者の誤解を招きます</span>
+        </div>
+
+        ${longSentences.length === 0 ? `
+          <div style="background:#e6f4ea; border-radius:6px; padding:10px 14px; font-size:12px; color:#137333;">
+            ✓ すべての文が適正な長さ（35語未満）で簡潔に記述されています。
+          </div>
+        ` : `
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            ${longSentences.map(l => `
+              <div style="background:#fef7e0; border-left:4px solid #f9ab00; border-top:1px solid #fce8b2; border-right:1px solid #fce8b2; border-bottom:1px solid #fce8b2; border-radius:0 6px 6px 0; padding:10px 12px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                  <span class="badge" style="background:#fff0b3; color:#b06000; font-size:10.5px; font-weight:700;">章: ${l.section}</span>
+                  <span style="font-size:11px; font-weight:700; color:#b06000;">${l.word_count} 単語</span>
+                </div>
+                <div style="font-size:12px; color:#202124; line-height:1.45; margin-bottom:6px;">
+                  "${l.sentence}"
+                </div>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-top:6px; padding-top:6px; border-top:1px dashed #fce8b2;">
+                  <div style="font-size:11px; color:#b06000; font-weight:600;">
+                    💡 改善推奨: ${l.recommendation}
+                  </div>
+                  <button class="btn btn-outline btn-sm" onclick="openAnnotationFromMining('${encodeURIComponent(l.section)}', '${encodeURIComponent(l.sentence)}', 'clarity')" style="font-size:11px; padding:2px 8px; border-color:#b06000; color:#b06000; font-weight:600;">
+                    📝 修正マーキングを作成
+                  </button>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        `}
+      </div>
+
+      <!-- Tone & Overclaims -->
+      <div style="background:white; border:1px solid #dadce0; border-radius:8px; padding:14px; margin-bottom:14px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+          <div style="font-size:13px; font-weight:700; color:#202124; display:flex; align-items:center; gap:6px;">
+            <span>⚖️</span> <span>学術トーン＆断定度監査 (Hedge vs Overclaim)</span>
+          </div>
+          <span style="font-size:11px; color:#5f6368;">慎重表現 (Hedges): ${m.hedges_count || 0}箇所</span>
+        </div>
+
+        ${overclaims.length === 0 ? `
+          <div style="background:#e6f4ea; border-radius:6px; padding:10px 14px; font-size:12px; color:#137333;">
+            ✓ 『definitely』や『proves』などの過度な断定語は検出されませんでした。客観的で慎重な学術トーンが維持されています。
+          </div>
+        ` : `
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            ${overclaims.map(o => `
+              <div style="background:#fff8f6; border-left:4px solid #ea4335; border-radius:0 6px 6px 0; padding:10px 12px; border:1px solid #fad2cf;">
+                <div style="display:flex; justify-content:space-between; margin-bottom:4px;">
+                  <span class="badge badge-danger" style="font-size:10.5px;">過度な断定: 『${o.trigger}』</span>
+                  <span style="font-size:11px; color:#666;">章: ${o.section}</span>
+                </div>
+                <div style="font-size:12px; color:#333; margin-bottom:6px;">"${o.sentence}"</div>
+                <div style="font-size:11px; color:#c5221f;">💡 ${o.recommendation}</div>
+              </div>
+            `).join("")}
+          </div>
+        `}
+      </div>
+
+      <!-- Top Keywords -->
+      <div style="background:white; border:1px solid #dadce0; border-radius:8px; padding:14px; margin-bottom:14px;">
+        <div style="font-size:13px; font-weight:700; color:#202124; margin-bottom:6px; display:flex; align-items:center; gap:6px;">
+          <span>🏷️</span> <span>頻出重要キーワード Top 12 (Terminology Mining)</span>
+        </div>
+        <p style="font-size:11.5px; color:#5f6368; margin-bottom:10px;">
+          原稿内で高頻度に出現する主題キーワードです。重要概念の定着度やスコープのブレを確認できます。
+        </p>
+        <div style="display:flex; flex-wrap:wrap; gap:6px;">
+          ${keywords.map((k, i) => `
+            <div style="background:#e8f0fe; border:1px solid #c5d9f8; border-radius:16px; padding:4px 10px; font-size:11.5px; color:#1a73e8; display:flex; align-items:center; gap:5px;">
+              <span style="font-weight:700;">#${i+1}</span>
+              <span style="font-weight:600;">${k.word}</span>
+              <span style="background:#1a73e8; color:white; border-radius:10px; padding:0 5px; font-size:10px;">${k.count}</span>
+            </div>
+          `).join("")}
+        </div>
+      </div>
+
+      <!-- Section Balance Table -->
+      <div style="background:white; border:1px solid #dadce0; border-radius:8px; padding:14px;">
+        <div style="font-size:13px; font-weight:700; color:#202124; margin-bottom:8px; display:flex; align-items:center; gap:6px;">
+          <span>📑</span> <span>章（セクション）ごとのボリューム・文長バランス</span>
+        </div>
+        <table style="width:100%; border-collapse:collapse; font-size:12px;">
+          <thead>
+            <tr style="background:#f8f9fa; border-bottom:1.5px solid #dadce0; text-align:left; color:#5f6368;">
+              <th style="padding:6px 8px;">セクション</th>
+              <th style="padding:6px 8px; text-align:center;">文数</th>
+              <th style="padding:6px 8px; text-align:center;">単語数</th>
+              <th style="padding:6px 8px; text-align:center;">平均文長</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${sections.map(sec => `
+              <tr style="border-bottom:1px solid #eee;">
+                <td style="padding:6px 8px; font-weight:600; color:#202124;">${sec.heading}</td>
+                <td style="padding:6px 8px; text-align:center; color:#5f6368;">${sec.sentence_count}</td>
+                <td style="padding:6px 8px; text-align:center; color:#5f6368;">${sec.word_count} 語</td>
+                <td style="padding:6px 8px; text-align:center;">
+                  <span class="badge ${sec.avg_sentence_length > 25 ? 'badge-warning' : 'badge-info'}" style="font-size:10.5px;">
+                    ${sec.avg_sentence_length} 語/文
+                  </span>
+                </td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      </div>
+    `;
+  } catch (err) {
+    container.innerHTML = `
+      <div style="padding:20px; color:#d93025; text-align:center;">
+        <p>⚠️ テキストマイニングの実行中にエラーが発生しました: ${err.message}</p>
+        <button class="btn btn-outline btn-sm" onclick="renderTextMiningInspector(document.getElementById('inspectorContentContainer'))">再試行</button>
+      </div>
+    `;
+  }
+}
+
+/* ==========================================================================
+   Manuscript Annotations, Proofreading & Review Marking Controller
+   ========================================================================== */
+
+function openAnnotationModal(sectionId, prefillTarget = "", prefillSuggestion = "", prefillNote = "", category = "fact_check") {
+  const modal = document.getElementById("addAnnotationModal");
+  if (!modal) return;
+
+  const sec = manuscriptData?.sections?.find(s => s.id === sectionId);
+  const secName = sec ? sec.heading : sectionId;
+
+  document.getElementById("annSectionId").value = sectionId;
+  const badge = document.getElementById("annSectionNameBadge");
+  if (badge) badge.innerText = secName;
+
+  let targetText = prefillTarget;
+  if (!targetText) {
+    const taEn = document.getElementById(`textarea-en-${sectionId}`);
+    if (taEn && taEn.selectionStart !== taEn.selectionEnd) {
+      targetText = taEn.value.substring(taEn.selectionStart, taEn.selectionEnd).trim();
+    }
+  }
+
+  document.getElementById("annTargetText").value = targetText;
+  document.getElementById("annSuggestionText").value = prefillSuggestion;
+  document.getElementById("annNote").value = prefillNote;
+  document.getElementById("annCategorySelect").value = category;
+
+  const instructionInput = document.getElementById("annUserInstruction");
+  if (instructionInput) instructionInput.value = "";
+  const explanationDiv = document.getElementById("aiRevisionExplanation");
+  if (explanationDiv) explanationDiv.innerHTML = "";
+
+  modal.classList.remove("hidden");
+  if (targetText && !prefillSuggestion) {
+    if (instructionInput) instructionInput.focus();
+    else document.getElementById("annSuggestionText").focus();
+  } else if (!targetText) {
+    document.getElementById("annTargetText").focus();
+  }
+}
+
+/**
+ * Calls Gemini AI to generate a revision based on the author's custom instruction
+ */
+async function generateAiRevisionFromInstruction() {
+  const targetText = document.getElementById("annTargetText").value.trim();
+  const instruction = document.getElementById("annUserInstruction").value.trim();
+  const sectionId = document.getElementById("annSectionId").value;
+  const btn = document.getElementById("btnGenerateAiRevision");
+  const expDiv = document.getElementById("aiRevisionExplanation");
+
+  if (!targetText) {
+    alert("修正対象のテキストを入力または本文から選択してください。");
+    return;
+  }
+  if (!instruction) {
+    alert("AIへの指示・意見（例: 一次文献に合わせて12.1%に直して、等）を入力してください。");
+    return;
+  }
+
+  const originalBtnText = btn.innerHTML;
+  btn.innerHTML = `<span class="spinner"></span> 生成中...`;
+  btn.disabled = true;
+  if (expDiv) expDiv.innerHTML = `<span style="color:#1a73e8;">Gemini が学術コンテキストと指示を照合して修正案を構築中...</span>`;
+
+  try {
+    const res = await fetch("/api/ai/instruction_revise", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        target_text: targetText,
+        user_instruction: instruction,
+        section_name: sectionId,
+        api_key: getApiKey(),
+        admin_user: getAdminAuth().username,
+        admin_pass: getAdminAuth().password
+      })
+    });
+    const data = await res.json();
+
+    if (data.error) {
+      alert("AI生成エラー: " + data.error);
+      if (expDiv) expDiv.innerHTML = `<span style="color:#d93025;">⚠️ ${data.error}</span>`;
+      return;
+    }
+
+    if (data.revised_text) {
+      document.getElementById("annSuggestionText").value = data.revised_text;
+    }
+    if (data.explanation) {
+      document.getElementById("annNote").value = data.explanation;
+      if (expDiv) expDiv.innerHTML = `✓ <strong>AI解説:</strong> ${escapeHtml(data.explanation)}`;
+    }
+  } catch (err) {
+    alert("通信エラー: " + err.message);
+    if (expDiv) expDiv.innerHTML = `<span style="color:#d93025;">通信エラー: ${err.message}</span>`;
+  } finally {
+    btn.innerHTML = originalBtnText;
+    btn.disabled = false;
+  }
+}
+
+function closeAnnotationModal() {
+  const modal = document.getElementById("addAnnotationModal");
+  if (modal) modal.classList.add("hidden");
+}
+
+async function saveAnnotationFromModal(applyImmediately = false) {
+  const sectionId = document.getElementById("annSectionId").value;
+  const targetText = document.getElementById("annTargetText").value.trim();
+  const suggestionText = document.getElementById("annSuggestionText").value.trim();
+  const note = document.getElementById("annNote").value.trim();
+  const category = document.getElementById("annCategorySelect").value;
+
+  if (!targetText) {
+    alert("修正前の対象テキストを入力してください。");
+    return;
+  }
+
+  if (applyImmediately && !suggestionText) {
+    alert("直接修正を適用するには、修正後の提案文を入力するか「✨ AI修正案を生成」を実行してください。");
+    return;
+  }
+
+  if (!manuscriptData.annotations) {
+    manuscriptData.annotations = [];
+  }
+
+  const sec = manuscriptData.sections.find(s => s.id === sectionId);
+  let directReplaced = false;
+
+  // Direct In-place Replacement
+  if (applyImmediately && sec) {
+    if (sec.text && sec.text.includes(targetText)) {
+      sec.text = sec.text.replace(targetText, suggestionText);
+      directReplaced = true;
+    }
+    if (sec.text_ja && sec.text_ja.includes(targetText)) {
+      sec.text_ja = sec.text_ja.replace(targetText, suggestionText);
+      directReplaced = true;
+    }
+  }
+
+  const newAnn = {
+    id: "ann_" + Date.now(),
+    section_id: sectionId,
+    target_text: targetText,
+    suggestion_text: suggestionText,
+    note: note,
+    category: category,
+    status: applyImmediately ? "applied" : "pending",
+    created_at: new Date().toLocaleString("ja-JP"),
+    applied_at: applyImmediately ? new Date().toLocaleString("ja-JP") : null
+  };
+
+  manuscriptData.annotations.push(newAnn);
+
+  try {
+    const actionLabel = applyImmediately 
+      ? "⚡ 本文直接修正 (Direct AI Revision Applied)" 
+      : "📝 修正マーキング作成 (Add Review Annotation)";
+
+    await fetch("/api/audit/log", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: actionLabel,
+        details: `章: ${sectionId} | 対象: 『${targetText.slice(0, 40)}...』 ➔ 『${suggestionText.slice(0, 40)}...』 | 理由: ${note || 'なし'}`,
+        user: getCurrentUserRole()
+      })
+    });
+  } catch (e) {
+    console.error("Audit log error:", e);
+  }
+
+  closeAnnotationModal();
+  renderManuscriptEditor();
+  markUnsaved();
+
+  if (applyImmediately) {
+    alert("⚡ 本文を直接修正しました！\n修正後の文章がエディタ本文に即座に反映されました。「💾 原稿を保存」で変更をディスクに保存できます。");
+  } else {
+    alert("📝 校正マーキングを登録しました！\nセクション下部のカードから「✅ 本文に適用」でいつでも一括置換できます。");
+  }
+}
+
+async function applyAnnotation(annId) {
+  if (!manuscriptData || !manuscriptData.annotations) return;
+  const ann = manuscriptData.annotations.find(a => a.id === annId);
+  if (!ann) return;
+
+  const sec = manuscriptData.sections.find(s => s.id === ann.section_id);
+  if (!sec) {
+    alert("対象のセクションが見つかりません。");
+    return;
+  }
+
+  if (!ann.suggestion_text) {
+    alert("修正提案テキストが設定されていません。手動で編集してください。");
+    return;
+  }
+
+  let replaced = false;
+  if (sec.text && sec.text.includes(ann.target_text)) {
+    sec.text = sec.text.replace(ann.target_text, ann.suggestion_text);
+    replaced = true;
+  }
+  if (sec.text_ja && sec.text_ja.includes(ann.target_text)) {
+    sec.text_ja = sec.text_ja.replace(ann.target_text, ann.suggestion_text);
+    replaced = true;
+  }
+
+  if (!replaced) {
+    alert("⚠️ 本文中に一致する対象テキストが見つかりませんでした。\nすでに手動で修正されているか、文字が変更されている可能性があります。");
+    return;
+  }
+
+  ann.status = "applied";
+  ann.applied_at = new Date().toLocaleString("ja-JP");
+
+  try {
+    await fetch("/api/audit/log", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "✅ 修正適用 (Revision Applied)",
+        details: `章: ${ann.section_id} | 旧: 『${ann.target_text.slice(0, 35)}...』 ➔ 新: 『${ann.suggestion_text.slice(0, 35)}...』`,
+        user: getCurrentUserRole()
+      })
+    });
+  } catch (e) {
+    console.error("Audit log error:", e);
+  }
+
+  renderManuscriptEditor();
+  markUnsaved();
+  alert(`✅ 修正案を本文に適用しました！\n「💾 原稿を保存」で変更をディスクに確定できます。`);
+}
+
+async function dismissAnnotation(annId) {
+  if (!manuscriptData || !manuscriptData.annotations) return;
+  const ann = manuscriptData.annotations.find(a => a.id === annId);
+  if (!ann) return;
+
+  ann.status = "dismissed";
+
+  try {
+    await fetch("/api/audit/log", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "❌ 修正提案の却下 (Revision Dismissed)",
+        details: `章: ${ann.section_id} | 対象: 『${ann.target_text.slice(0, 40)}...』`,
+        user: getCurrentUserRole()
+      })
+    });
+  } catch (e) {}
+
+  renderManuscriptEditor();
+  markUnsaved();
+}
+
+async function deleteAnnotation(annId) {
+  if (!confirm("この校正マーキングを削除しますか？")) return;
+  if (!manuscriptData || !manuscriptData.annotations) return;
+
+  manuscriptData.annotations = manuscriptData.annotations.filter(a => a.id !== annId);
+  renderManuscriptEditor();
+  markUnsaved();
+}
+
+function openAnnotationFromMining(encodedSection, encodedSentence, category) {
+  const sectionName = decodeURIComponent(encodedSection);
+  const sentence = decodeURIComponent(encodedSentence);
+
+  const sec = manuscriptData?.sections?.find(s => 
+    s.heading.includes(sectionName) || s.id.toLowerCase() === sectionName.toLowerCase() || sectionName.includes(s.id)
+  ) || manuscriptData?.sections?.[0];
+
+  const secId = sec ? sec.id : "introduction";
+
+  let defaultSuggestion = sentence;
+  let defaultNote = "";
+
+  if (category === "unanchored_claim") {
+    defaultSuggestion = sentence + " [1]";
+    defaultNote = "一次文献の引用アンカーを追記";
+  } else if (category === "clarity") {
+    defaultNote = "長文を2つに分割して可読性を向上";
+  }
+
+  openAnnotationModal(secId, sentence, defaultSuggestion, defaultNote, category);
+}
+
+function renderSectionAnnotationsHtml(sectionId) {
+  const allAnns = manuscriptData?.annotations || [];
+  const secAnns = allAnns.filter(a => a.section_id === sectionId);
+
+  if (secAnns.length === 0) {
+    return "";
+  }
+
+  const pendingCount = secAnns.filter(a => a.status === "pending").length;
+
+  return `
+    <div style="margin-top:14px; background:#f8f9fa; border:1px solid #dadce0; border-radius:8px; padding:12px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+        <div style="font-size:12.5px; font-weight:700; color:#202124; display:flex; align-items:center; gap:6px;">
+          <span>📝</span> <span>校正マーキング＆修正提案 (${secAnns.length}件)</span>
+          ${pendingCount > 0 ? `<span class="badge badge-warning" style="font-size:10.5px;">未適用: ${pendingCount}件</span>` : '<span class="badge badge-success" style="font-size:10.5px;">すべて適用済</span>'}
+        </div>
+        <button class="btn btn-outline btn-sm" onclick="openAnnotationModal('${sectionId}')" style="font-size:11px; padding:2px 8px;">＋ 新規マーキング</button>
+      </div>
+
+      <div style="display:flex; flex-direction:column; gap:8px;">
+        ${secAnns.map(a => {
+          let catLabel = "査読メモ";
+          let catBg = "#f1f3f4";
+          let catColor = "#5f6368";
+
+          if (a.category === "fact_check") {
+            catLabel = "⚠️ 不整合修正";
+            catBg = "#fce8e6";
+            catColor = "#c5221f";
+          } else if (a.category === "unanchored_claim") {
+            catLabel = "📊 引用アンカー追記";
+            catBg = "#fef7e0";
+            catColor = "#b06000";
+          } else if (a.category === "clarity") {
+            catLabel = "✂️ 簡潔化・分割";
+            catBg = "#e8f0fe";
+            catColor = "#1a73e8";
+          } else if (a.category === "grammar") {
+            catLabel = "✨ 学術推敲";
+            catBg = "#f3e8fd";
+            catColor = "#7627bb";
+          }
+
+          const isPending = a.status === "pending";
+          const isApplied = a.status === "applied";
+          const isDismissed = a.status === "dismissed";
+
+          return `
+            <div style="background:white; border:1px solid ${isPending ? '#f9ab00' : '#dadce0'}; border-radius:6px; padding:10px 12px; box-shadow:0 1px 2px rgba(0,0,0,0.03);">
+              
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                <span style="background:${catBg}; color:${catColor}; font-size:10.5px; font-weight:700; padding:2px 6px; border-radius:4px;">${catLabel}</span>
+                <div style="display:flex; align-items:center; gap:6px;">
+                  <span style="font-size:10.5px; color:#80868b;">${escapeHtml(a.created_at || '')}</span>
+                  ${isApplied ? '<span class="badge badge-success" style="font-size:10px;">✓ 適用済</span>' : ''}
+                  ${isDismissed ? '<span class="badge" style="background:#f1f3f4; color:#80868b; font-size:10px;">却下</span>' : ''}
+                  ${isPending ? '<span class="badge badge-warning" style="font-size:10px;">未適用</span>' : ''}
+                </div>
+              </div>
+
+              <!-- Original (Red strike) -->
+              <div style="font-size:12px; color:#a50e0e; line-height:1.4; margin-bottom:4px; background:#fdf3f2; padding:4px 8px; border-radius:4px;">
+                <strong style="font-size:11px;">🔴 修正前:</strong> <span style="text-decoration:${isApplied ? 'line-through' : 'none'};">${escapeHtml(a.target_text)}</span>
+              </div>
+
+              <!-- Proposed Revision (Green) -->
+              ${a.suggestion_text ? `
+                <div style="font-size:12px; color:#137333; line-height:1.4; margin-bottom:4px; background:#e6f4ea; padding:4px 8px; border-radius:4px;">
+                  <strong style="font-size:11px;">🟢 修正後:</strong> <span>${escapeHtml(a.suggestion_text)}</span>
+                </div>
+              ` : ''}
+
+              <!-- Reason Note -->
+              ${a.note ? `
+                <div style="font-size:11.5px; color:#5f6368; margin-bottom:8px; display:flex; align-items:center; gap:4px;">
+                  <span>💬 理由:</span> <span style="color:#202124; font-weight:600;">${escapeHtml(a.note)}</span>
+                </div>
+              ` : ''}
+
+              <!-- Action Controls -->
+              <div style="display:flex; justify-content:flex-end; gap:6px; margin-top:6px; padding-top:6px; border-top:1px dashed #eee;">
+                ${isPending ? `
+                  <button class="btn btn-primary btn-sm" onclick="applyAnnotation('${a.id}')" style="font-size:11px; padding:3px 10px; background:#137333; border-color:#137333;">
+                    ✅ 本文に適用 (Accept)
+                  </button>
+                  <button class="btn btn-outline btn-sm" onclick="dismissAnnotation('${a.id}')" style="font-size:11px; padding:3px 8px;">
+                    ❌ 却下
+                  </button>
+                ` : ''}
+                <button class="btn btn-outline btn-sm" onclick="deleteAnnotation('${a.id}')" style="font-size:11px; padding:3px 6px; color:#d93025; border-color:#fad2cf;" title="このマーキングを削除">
+                  🗑️
+                </button>
+              </div>
+
+            </div>
+          `;
+        }).join("")}
+      </div>
+    </div>
+  `;
 }

@@ -152,6 +152,43 @@ class BibTeXParser:
         return results
 
     @classmethod
+    def export_bibtex(cls, refs: List[Dict[str, Any]]) -> str:
+        """Converts a list of reference dictionaries into a valid BibTeX string."""
+        entries = []
+        for r in refs:
+            key = r.get("key") or f"ref_{r.get('id', 'item')}"
+            title = r.get("title", "Untitled").replace("{", "").replace("}", "")
+            authors = " and ".join(r.get("authors", [])) or "Anonymous"
+            journal = r.get("journal", "")
+            year = str(r.get("year", ""))
+            volume = str(r.get("volume", ""))
+            issue = str(r.get("issue", ""))
+            pages = str(r.get("pages", ""))
+            doi = r.get("doi", "")
+            abstract = r.get("abstract", "").replace("{", "").replace("}", "")
+
+            fields = [f"  title = {{{title}}}", f"  author = {{{authors}}}"]
+            if journal:
+                fields.append(f"  journal = {{{journal}}}")
+            if year:
+                fields.append(f"  year = {{{year}}}")
+            if volume:
+                fields.append(f"  volume = {{{volume}}}")
+            if issue:
+                fields.append(f"  number = {{{issue}}}")
+            if pages:
+                fields.append(f"  pages = {{{pages}}}")
+            if doi:
+                fields.append(f"  doi = {{{doi}}}")
+            if abstract:
+                fields.append(f"  abstract = {{{abstract}}}")
+
+            entry_str = f"@article{{{key},\n" + ",\n".join(fields) + "\n}"
+            entries.append(entry_str)
+
+        return "\n\n".join(entries)
+
+    @classmethod
     def _normalize_json_refs(cls, data: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         normalized = []
         for item in data:

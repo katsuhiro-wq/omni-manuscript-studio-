@@ -7,6 +7,29 @@ from typing import Dict, Any, Optional
 
 class GeminiService:
     @staticmethod
+    def resolve_key(api_key: str = "", passcode: str = "", admin_user: str = "", admin_pass: str = "") -> tuple[str, str]:
+        """
+        Resolves active API key. Returns (key, source) where source is 'byok', 'admin_authorized', or 'demo'.
+        Admin access is granted if:
+        1. admin_user & admin_pass match OMS_ADMIN_USER credentials, OR
+        2. passcode matches AI_ACCESS_PASSCODE
+        """
+        import config
+        import os
+        if api_key and api_key.strip():
+            return api_key.strip(), "byok"
+
+        admin_expected_user = os.environ.get("OMS_ADMIN_USER", "admin")
+        admin_expected_pwd = config.AUTH_USERS.get(admin_expected_user)
+
+        is_admin = bool(admin_user == admin_expected_user and admin_pass and admin_pass == admin_expected_pwd)
+        is_passcode = bool(passcode and passcode == config.AI_ACCESS_PASSCODE)
+
+        if config.SERVER_GEMINI_API_KEY and (is_admin or is_passcode):
+            return config.SERVER_GEMINI_API_KEY, "admin_authorized"
+        return "", "demo"
+
+    @staticmethod
     def call_gemini_api(api_key: str, prompt: str, system_instruction: str = "", model: str = "gemini-1.5-flash") -> Dict[str, Any]:
         """Calls the official Google Gemini REST API using direct HTTPS POST."""
         if not api_key:
@@ -67,7 +90,7 @@ class GeminiService:
             return {"error": f"通信エラー: {str(e)}"}
 
     @classmethod
-    def verify_citation_claim(cls, api_key: str, claim_sentence: str, reference_metadata: Dict[str, Any]) -> Dict[str, Any]:
+    def verify_citation_claim(cls, api_key: str, claim_sentence: str, reference_metadata: Dict[str, Any], passcode: str = "", admin_user: str = "", admin_pass: str = "") -> Dict[str, Any]:
         """
         Uses Gemini to conduct a rigorous claim-to-reference audit with Japanese explanations.
         """
@@ -97,10 +120,11 @@ class GeminiService:
 
 上記文献と本文クレームを照合し、JSONのみで回答してください。"""
 
-        if not api_key:
+        effective_key, auth_source = cls.resolve_key(api_key, passcode, admin_user, admin_pass)
+        if not effective_key:
             return cls._simulate_citation_verification(claim_sentence, reference_metadata)
 
-        response = cls.call_gemini_api(api_key, prompt, system_instruction)
+        response = cls.call_gemini_api(effective_key, prompt, system_instruction)
         if "error" in response:
             return response
         
@@ -189,7 +213,7 @@ class GeminiService:
         }
 
     @classmethod
-    def refine_academic_text(cls, api_key: str, text: str, mode: str = "ama_polish") -> Dict[str, Any]:
+    def refine_academic_text(cls, api_key: str, text: str, mode: str = "ama_polish", passcode: str = "", admin_user: str = "", admin_pass: str = "") -> Dict[str, Any]:
         """Refines text for academic style, conciseness, or guideline compliance."""
         system_instructions = {
             "ama_polish": (
@@ -210,16 +234,17 @@ class GeminiService:
         instruction = system_instructions.get(mode, system_instructions["ama_polish"])
         prompt = f"Please refine and audit this manuscript passage:\n\n{text}"
 
-        if not api_key:
+        effective_key, auth_source = cls.resolve_key(api_key, passcode, admin_user, admin_pass)
+        if not effective_key:
             return {
                 "refined_text": text.replace("predominant cause of recurrent hospitalization", "leading cause of hospitalization")
                                     .replace("must therefore adhere to rigorous reporting standards", "requires adherence to rigorous reporting standards"),
                 "changes_summary": "冗長な修辞を排除し、学術標準に準拠した格調高い簡潔な表現に最適化しました（引用タグは保持）。",
                 "word_count_change": -3,
-                "source": "デモ推敲エンジン (※右上の設定からGemini APIキーを入力すると本番AI推論になります)"
+                "source": "デモ推敲エンジン (※Gemini APIキー設定または管理者許可コードで本番推論)"
             }
 
-        response = cls.call_gemini_api(api_key, prompt, instruction)
+        response = cls.call_gemini_api(effective_key, prompt, instruction)
         if "error" in response:
             return response
             
@@ -237,5 +262,73 @@ class GeminiService:
             return {
                 "refined_text": raw_text,
                 "changes_summary": "推敲が完了しました。",
+                "source": "Gemini 1.5 Flash"
+            }
+
+    @classmethod
+    def revise_with_instruction(cls, api_key: str, target_text: str, user_instruction: str, section_name: str = "", passcode: str = "", admin_user: str = "", admin_pass: str = "") -> Dict[str, Any]:
+        """Revises a specific manuscript sentence/paragraph based on user's custom instructions/opinion."""
+        effective_key, auth_source = cls.resolve_key(api_key, passcode, admin_user, admin_pass)
+        if not effective_key:
+            simulated_text = target_text
+            explanation = ""
+
+            if "合って" in user_instruction or "正しい" in user_instruction or "チェック" in user_instruction or "確認" in user_instruction:
+                simulated_text = target_text.replace("is a leading cause of morbidity in", "remains a primary determinant of morbidity among")
+                explanation = "【査読判定: 英文法・専門用語ともに妥当】「morbidity in」を「morbidity among」とし、学術ジャーナル基準でより格式の高い表現（remains a primary determinant）に洗練しました。"
+            elif "12.1" in user_instruction or "Smith" in user_instruction or "60" in user_instruction:
+                simulated_text = "Smith et al. [2] reported a 60-day primary patency failure rate of 12.1% (95% CI: 8.5%-16.8%) in early cannulation graft recipients."
+                explanation = "一次文献(Smith 2023)のアブストラクト記載値（60日一次開存不全率 12.1%）に合わせて数値を整合させました。"
+            elif "簡潔" in user_instruction or "concise" in user_instruction or "短く" in user_instruction:
+                simulated_text = target_text.replace("remains a predominant cause of recurrent hospitalization", "is a major cause of hospitalization")
+                explanation = "重複する修辞表現を省き、意味を損なわずに文長を圧縮しました。"
+            elif "能動態" in user_instruction or "active" in user_instruction:
+                simulated_text = target_text.replace("were analyzed", "we analyzed").replace("was evaluated", "we evaluated")
+                explanation = "受動態から著者の主体性を明確にする能動態へ構文を転換しました。"
+            else:
+                simulated_text = target_text.replace("is a leading cause", "represents a major clinical complication")
+                explanation = f"著者の意見『{user_instruction}』を反映し、学術標準に適合する構文に最適化しました。"
+
+            return {
+                "revised_text": simulated_text,
+                "explanation": explanation + " (※Gemini APIキー設定または管理者許可コードで本物のLLMによるリアルタイム推論が動作します)",
+                "source": "デモ推敲エンジン"
+            }
+
+        instruction = (
+            "あなたはトップ学術ジャーナル（Nature, IEEE, NEJM）の専任エディター兼メディカルライターです。"
+            "著者の指示・意見に基づいて、学術英語の文法、論理、事実関係、引用番号 [X] の整合性を保ちながら、"
+            "最高品質の学術修正案を作成してください。必ず以下のJSONフォーマットのみを出力してください。\n"
+            "{\n"
+            '  "revised_text": "修正後の英文",\n'
+            '  "explanation": "著者の指示をどのように反映したかの日本語解説"\n'
+            "}"
+        )
+
+        prompt = (
+            f"対象セクション: {section_name}\n\n"
+            f"【修正対象の文章】:\n{target_text}\n\n"
+            f"【著者の意見・修正指示】:\n{user_instruction}\n\n"
+            "指示を忠実に反映した修正案をJSONで生成してください。"
+        )
+
+        response = cls.call_gemini_api(effective_key, prompt, instruction)
+        if "error" in response:
+            return response
+
+        raw_text = response["text"].strip()
+        if raw_text.startswith("```json"):
+            raw_text = raw_text[7:]
+        if raw_text.startswith("```"):
+            raw_text = raw_text[3:]
+        if raw_text.endswith("```"):
+            raw_text = raw_text[:-3]
+
+        try:
+            return json.loads(raw_text.strip())
+        except Exception:
+            return {
+                "revised_text": raw_text,
+                "explanation": "著者の指示を反映して文章を改稿しました。",
                 "source": "Gemini 1.5 Flash"
             }
