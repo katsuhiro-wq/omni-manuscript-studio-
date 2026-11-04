@@ -1,6 +1,7 @@
 """Export and Bibliographic External API Routes."""
 
 import json
+import time
 from flask import Blueprint, jsonify, request, Response, send_file
 from app.services.export_service import ExportService
 from app.services.figure_service import FigureService
@@ -95,3 +96,31 @@ def search_pubmed():
         return jsonify({"error": "Search query is required"}), 400
     results = PubMedService.search_pubmed(query, max_results=5)
     return jsonify(results)
+
+@export_bp.route("/api/export/oms", methods=["GET"])
+def export_oms():
+    """Exports full zero-trust manuscript project (.oms / JSON) containing manuscript, references, and figures."""
+    doc = get_current_manuscript()
+    refs = get_current_references()
+    domain_id = get_current_domain_id()
+    figs = FigureService.get_figures(domain_id)
+    
+    project_data = {
+        "format": "omni_manuscript_project",
+        "version": "1.0",
+        "domain": domain_id,
+        "exported_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "manuscript": doc,
+        "references": refs,
+        "figures": figs
+    }
+    
+    json_bytes = json.dumps(project_data, ensure_ascii=False, indent=2).encode("utf-8")
+    filename = f"manuscript_project_{domain_id}.oms"
+    
+    return Response(
+        json_bytes,
+        mimetype="application/json",
+        headers={"Content-Disposition": f"attachment; filename={filename}"}
+    )
+

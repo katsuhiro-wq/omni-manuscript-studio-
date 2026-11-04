@@ -171,3 +171,65 @@ def get_text_mining_analysis():
     doc = get_current_manuscript()
     analysis = TextMiningService.analyze_manuscript(doc)
     return jsonify(analysis)
+
+@manuscript_bp.route("/api/manuscript/import", methods=["POST"])
+def import_document():
+    """Parses and imports external manuscript files (.oms, .json, .docx, .md, .txt) with zero-trust local isolation."""
+    from app.services.import_service import ImportService
+    from app.routes.audit import record_audit_entry
+
+    if "file" not in request.files:
+        return jsonify({"error": "アップロードされたファイルが見つかりません。"}), 400
+
+    uploaded_file = request.files["file"]
+    filename = uploaded_file.filename or ""
+    content_bytes = uploaded_file.read()
+
+    if not content_bytes:
+        return jsonify({"error": "ファイルが空です。"}), 400
+
+    ext = Path(filename).suffix.lower()
+    apply_immediately = request.form.get("apply", "true").lower() in ("true", "1", "yes")
+
+    try:
+        if ext in (".oms", ".json"):
+            parsed = ImportService.parse_oms_project(content_bytes)
+        elif ext == ".docx":
+            parsed = ImportService.parse_docx(content_bytes)
+        elif ext in (".md", ".txt"):
+            parsed = ImportService.parse_markdown(content_bytes)
+        else:
+            return jsonify({"error": f"未対応のファイル形式です ({ext})。対応形式: .oms, .docx, .md, .txt, .json"}), 400
+
+        doc = parsed.get("manuscript", {})
+        refs = parsed.get("references", [])
+
+        if apply_immediately:
+            # Save to active storage
+            with open(MANUSCRIPT_FILE, "w", encoding="utf-8") as f:
+                json.dump(doc, f, ensure_ascii=False, indent=2)
+
+            if refs:
+                with open(REFERENCES_FILE, "w", encoding="utf-8") as f:
+                    json.dump(refs, f, ensure_ascii=False, indent=2)
+
+            sec_count = len(doc.get("sections", []))
+            ref_count = len(refs)
+            record_audit_entry(
+                "外部資料インポート (Import External Document)",
+                f"ファイル: {filename} ({ext}), セクション: {sec_count}件, 文献: {ref_count}件",
+                user="author"
+            )
+
+        return jsonify({
+            "status": "success",
+            "message": f"{filename} を正常に読み込みました (セクション: {len(doc.get('sections', []))}件, 文献: {len(refs)}件)。",
+            "filename": filename,
+            "manuscript": doc,
+            "references": refs,
+            "applied": apply_immediately
+        })
+
+    except Exception as e:
+        return jsonify({"error": f"ファイル解析エラー: {str(e)}"}), 500
+
