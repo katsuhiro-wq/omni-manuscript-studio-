@@ -8,4 +8,5 @@ OMS-006,2026-10-25,1af4984,バージョン管理,GitHubリモートリポジト�
 OMS-007,2026-10-25,2bbb951,進捗管理・ドキュメント,開発進捗レポート（progress_report.md）および履歴管理票（management_ledger.csv）の策定・記録,"docs/progress_report.md, docs/management_ledger.csv",ローカル生成およびGit追跡確認,完了
 OMS-008,2026-11-04,13cdd79,セキュリティ＆校正,"Admin RBAC認証によるホストAIアンロック、校正マーキング（Annotations）、AIプロンプト直接修正、監査ログCSV出力の実装","app/routes/audit.py, app/routes/gemini.py, app/services/gemini_service.py",認証・置換・CSV出力テスト合格,完了
 OMS-009,2026-11-04,0aaf1f7,ゼロトラスト連携,"ローカルファイルインポート（Word .docx / Markdown .md / .oms）、プロジェクト完全エクスポート、Google Drive BYOS連携","app/routes/upload.py, app/services/import_service.py, app/routes/export.py",ゼロトラスト読込・復元動作確認,完了
-OMS-010,2026-11-07,aff0c2e,学術推敲プラグイン,"学術文書添削スタジオ（Academic Proofreader）プラグインの実装（4大モード、単語レベルDiff、エディター講評、ワンクリック適用）","app/routes/proofreading.py, app/services/proofreading_service.py, app/static/js/app.js, app/static/css/style.css, app/templates/index.html",全モードDiff・単語統計・テスト合格,完了
+OMS-010,2026-11-07,df4028c,学術推敲プラグイン,"学術文書添削スタジオ（Academic Proofreader）プラグインの実装（4大モード、単語レベルDiff、エディター講評、ワンクリック適用）","app/routes/proofreading.py, app/services/proofreading_service.py, app/static/js/app.js, app/static/css/style.css, app/templates/index.html",全モードDiff・単語統計・テスト合格,完了
+OMS-011,2026-11-07,970fabf,ストレージ汎用化,"汎用ローカルファイル入出力（アップロード＆ダウンロード）中心のUI再設計、Google Drive依存脱却とゼロトラストUI強化","app/templates/index.html",ヘッダー再編・ドラッグ＆ドロップ読込確認,完了

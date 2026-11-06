@@ -38,25 +38,25 @@
         🕸️ 文献グラフ & BibTeX
       </button>
 
-      <button id="btnOpenImportModal" class="btn btn-outline" style="border-color:#137333; color:#137333; font-weight:600;" title="Word (.docx), Markdown (.md), OMSプロジェクト (.oms) を読み込む">
-        📂 インポート
+      <!-- Local File Upload (High Universality, Zero-Trust) -->
+      <button id="btnOpenImportModal" class="btn btn-outline" style="border-color:#137333; color:#137333; font-weight:700; background:#e6f4ea;" title="PC上のWord (.docx), Markdown (.md), OMSプロジェクト (.oms) をアップロード読込">
+        📂 ファイル読込 (アップロード)
       </button>
 
-      <button id="btnOpenGoogleDriveModal" class="btn btn-outline" style="border-color:#ea4335; color:#ea4335; font-weight:600;" title="個人Googleドライブへの保存・読込 (ゼロトラストBYOS)">
-        ☁️ Google Drive
-      </button>
-
-      <!-- Export Dropdown -->
+      <!-- Universal Export Dropdown -->
       <div style="position:relative; display:inline-block;">
-        <button id="btnExportMenu" class="btn btn-outline" onclick="toggleExportMenu()">
-          📥 エクスポート ▾
+        <button id="btnExportMenu" class="btn btn-outline" onclick="toggleExportMenu()" style="border-color:#1a73e8; color:#1a73e8; font-weight:700; background:#e8f0fe;" title="手元PCにプロジェクトやWord原稿をダウンロード保存">
+          💾 手元に保存 (ダウンロード) ▾
         </button>
         <div id="exportDropdown" class="hidden" style="position:absolute; right:0; top:110%; background:white; border:1px solid #dadce0; border-radius:6px; box-shadow:0 4px 12px rgba(0,0,0,0.15); min-width:280px; z-index:50;">
           <a href="/api/export/oms" class="dropdown-item" style="display:block; padding:11px 14px; font-size:13px; color:#1a73e8; font-weight:700; text-decoration:none; border-bottom:1px solid #eee;" download>
             💾 プロジェクト完全保存 (.oms)
           </a>
           <a id="exportLinkDocx" href="/api/export/docx?mode=bilingual" class="dropdown-item" style="display:block; padding:10px 14px; font-size:12.5px; color:#137333; font-weight:700; text-decoration:none; border-bottom:1px solid #eee;" download>
-            📝 Word原稿 (.docx) を直接DL
+            📝 Word原稿 (.docx) をダウンロード
+          </a>
+          <a id="exportLinkMd" href="/api/export/markdown?mode=bilingual" class="dropdown-item" style="display:block; padding:10px 14px; font-size:12.5px; color:#202124; text-decoration:none; border-bottom:1px solid #eee;" download>
+            📄 Markdown原稿 (.md) をダウンロード
           </a>
           <a href="/api/citation/bibtex/export?download=true" class="dropdown-item" style="display:block; padding:10px 14px; font-size:12.5px; color:#202124; font-weight:600; text-decoration:none; border-bottom:1px solid #eee;" download>
             📚 BibTeX形式 (.bib) をダウンロード
@@ -64,17 +64,20 @@
           <a id="exportLinkHtml" href="/api/export/html?mode=bilingual" target="_blank" class="dropdown-item" style="display:block; padding:10px 14px; font-size:12.5px; color:#202124; text-decoration:none; border-bottom:1px solid #eee;">
             🖼️ 図表入り論文HTML (印刷・PDF保存可)
           </a>
-          <a id="exportLinkMd" href="/api/export/markdown?mode=bilingual" class="dropdown-item" style="display:block; padding:10px 14px; font-size:12.5px; color:#202124; text-decoration:none; border-bottom:1px solid #eee;" download>
-            📄 Markdown原稿 (.md) をDL
-          </a>
-          <a href="/api/export/certificate" target="_blank" class="dropdown-item" style="display:block; padding:10px 14px; font-size:12.5px; color:#1a73e8; font-weight:600; text-decoration:none;">
+          <a href="/api/export/certificate" target="_blank" class="dropdown-item" style="display:block; padding:10px 14px; font-size:12.5px; color:#1a73e8; font-weight:600; text-decoration:none; border-bottom:1px solid #eee;">
             🛡️ 監査証明書 (Certificate) を発行・印刷
+          </a>
+          <div style="padding: 6px 14px 4px 14px; font-size: 11px; font-weight: 700; color: #70757a; background: #f8f9fa; border-top: 1px solid #eee; text-transform: uppercase;">
+            外部クラウド連携 (オプション)
+          </div>
+          <a href="#" onclick="toggleExportMenu(); openGoogleDriveModal(); return false;" class="dropdown-item" style="display:block; padding:9px 14px 11px 14px; font-size:12px; color:#ea4335; font-weight:600; text-decoration:none;">
+            ☁️ Google Drive への保存・同期
           </a>
         </div>
       </div>
 
-      <button id="btnSaveDoc" class="btn btn-outline">
-        💾 原稿を保存
+      <button id="btnSaveDoc" class="btn btn-outline" title="ブラウザ内作業メモリを保存">
+        💾 一時保存
       </button>
 
       <button id="btnSettings" class="btn btn-outline" title="設定＆Gemini BYOKキー">
@@ -414,15 +417,15 @@
     <div class="modal-content" style="max-width: 650px; width: 92vw;">
       <div class="modal-header">
         <div style="font-weight: 700; font-size: 16px; color: #137333; display: flex; align-items: center; gap: 8px;">
-          <span>📂</span> <span>原稿・外部資料インポート (Local-First Import)</span>
+          <span>📂</span> <span>ローカルファイル読込 (Local File Upload & Storage)</span>
         </div>
         <button class="btn-close" onclick="closeImportModal()">×</button>
       </div>
 
       <div class="modal-body" style="padding: 16px 20px;">
         <div style="background: #e6f4ea; border: 1px solid #ceead6; border-radius: 6px; padding: 10px 14px; font-size: 12px; color: #137333; margin-bottom: 16px; line-height: 1.5;">
-          <strong>🛡️ 完全ゼロトラスト・知財保護設計:</strong><br>
-          ファイルはサーバーに永続保存されず、ブラウザの現行編集セッションでのみ解析されます。患者機密データや未発表研究が外部クラウドに流出することはありません。
+          <strong>🛡️ 完全ゼロトラスト・ローカル完結設計:</strong><br>
+          Google Drive等の外部設定は不要です。お使いのPCローカル（Box / Dropbox / OneDrive / USB / 院内NASなど）からファイルをドラッグ＆ドロップするだけで即座に展開します。ファイルはサーバーへ永続保存されず、知財漏洩リスクはゼロです。
         </div>
 
         <!-- Drag & Drop Zone -->
@@ -432,7 +435,7 @@
             ここにファイルをドラッグ＆ドロップ または クリックして選択
           </div>
           <div style="font-size: 11.5px; color: #5f6368;">
-            対応形式: <strong>.oms</strong> (OMSプロジェクト), <strong>.docx</strong> (Word原稿), <strong>.md</strong> (Markdown), <strong>.txt</strong>, <strong>.json</strong>
+            対応形式: <strong>.oms</strong> (OMS完全バックアップ), <strong>.docx</strong> (Word原稿), <strong>.md</strong> (Markdown), <strong>.txt</strong>, <strong>.json</strong>
           </div>
           <input type="file" id="importFileInput" accept=".oms,.docx,.md,.txt,.json" style="display: none;" onchange="handleFileSelected(event)">
         </div>
@@ -454,11 +457,16 @@
         </div>
       </div>
 
-      <div class="modal-footer" style="padding: 12px 20px; background: #f8f9fa; border-top: 1px solid #dadce0; display: flex; justify-content: flex-end; gap: 10px;">
-        <button class="btn btn-outline" onclick="closeImportModal()">キャンセル</button>
-        <button id="btnExecuteImport" class="btn btn-primary" onclick="executeDocumentImport()" disabled>
-          🚀 読み込みを実行
+      <div class="modal-footer" style="padding: 12px 20px; background: #f8f9fa; border-top: 1px solid #dadce0; display: flex; justify-content: space-between; align-items: center;">
+        <button onclick="closeImportModal(); openGoogleDriveModal();" class="btn btn-outline btn-sm" style="font-size: 11.5px; color: #5f6368;">
+          ☁️ Google Driveから読込 (オプション)
         </button>
+        <div style="display: flex; gap: 10px;">
+          <button class="btn btn-outline btn-sm" onclick="closeImportModal()">キャンセル</button>
+          <button id="btnExecuteImport" class="btn btn-primary btn-sm" onclick="executeDocumentImport()" disabled>
+            🚀 読み込みを実行
+          </button>
+        </div>
       </div>
     </div>
   </div>
