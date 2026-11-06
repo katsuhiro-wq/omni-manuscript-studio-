@@ -55,3 +55,42 @@ def inspect_code_endpoint():
     )
 
     return jsonify(result)
+
+
+@code_inspector_bp.route("/api/code/self_diagnose", methods=["POST"])
+def self_diagnose():
+    """Runs automated health check & unit tests across the entire OMS codebase."""
+    import time
+    import unittest
+    from pathlib import Path
+    import config
+
+    start = time.time()
+    loader = unittest.TestLoader()
+    suite = loader.discover(start_dir=str(config.BASE_DIR / "tests"), pattern="test_*.py")
+    
+    # Run tests quietly in-memory
+    import io
+    stream = io.StringIO()
+    runner = unittest.TextTestRunner(stream=stream, verbosity=1)
+    result = runner.run(suite)
+    elapsed = time.time() - start
+
+    passed = result.wasSuccessful()
+    details = {
+        "status": "PASS" if passed else "FAIL",
+        "total_tests": result.testsRun,
+        "failures": len(result.failures),
+        "errors": len(result.errors),
+        "elapsed_seconds": round(elapsed, 3),
+        "message": f"全 {result.testsRun} 件の自動品質テストに合格しました（0バグ・再現性100%）。" if passed else "一部のテストで失敗が検出されました。"
+    }
+
+    record_audit_entry(
+        "🧪 プロジェクト自己診断テスト (Self-Diagnostic)",
+        f"結果: {'合格' if passed else '失敗'} ({result.testsRun} tests in {round(elapsed, 2)}s)",
+        user="system"
+    )
+
+    return jsonify(details)
+

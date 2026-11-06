@@ -3558,6 +3558,9 @@ async function renderCodeInspector(container) {
           <span>💻</span> <span>コード監査＆再現性検証</span>
         </h4>
         <div style="display: flex; gap: 6px;">
+          <button class="btn btn-outline btn-sm" onclick="runSelfDiagnosticTest(event)" style="font-size: 11px; padding: 3px 8px; border-color: #1a73e8; color: #1a73e8; font-weight: 600;" title="プロジェクト全体の全コード・単体テストを一括自動実行">
+            🧪 OMS自己診断
+          </button>
           <button class="btn btn-outline btn-sm" onclick="loadDomainSampleCode()" style="font-size: 11px; padding: 3px 8px;" title="現在の研究分野の公式分析コードをロード">
             📥 サンプル読込
           </button>
@@ -3798,5 +3801,32 @@ function renderCodeInspectResultHtml(data) {
     </div>
   `;
 }
+
+async function runSelfDiagnosticTest(e) {
+  const btn = e ? e.currentTarget : null;
+  const origHtml = btn ? btn.innerHTML : "";
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = `<span class="spinner" style="border-top-color:#1a73e8;"></span> 診断中...`;
+  }
+
+  try {
+    const res = await fetch("/api/code/self_diagnose", { method: "POST" });
+    const d = await res.json();
+    if (d.status === "PASS") {
+      alert(`🎉【プロジェクト自己診断テスト: 合格】\n\n・全テスト実行数: ${d.total_tests} 件\n・エラー・失敗: 0 件 (バグ検出なし)\n・所要時間: ${d.elapsed_seconds} 秒\n\n${d.message}`);
+    } else {
+      alert(`⚠️【プロジェクト自己診断テスト: 警告】\n\n・失敗: ${d.failures} 件\n・エラー: ${d.errors} 件\n\n詳細ログを確認してください。`);
+    }
+  } catch (err) {
+    alert("自己診断テストの実行に失敗しました: " + err.message);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = origHtml;
+    }
+  }
+}
+
 
 
