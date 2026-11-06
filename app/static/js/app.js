@@ -458,6 +458,8 @@ function renderInspectorContent() {
     renderCitationsInspector(container);
   } else if (currentInspectorTab === "proofreader") {
     renderProofreaderInspector(container);
+  } else if (currentInspectorTab === "code_inspector") {
+    renderCodeInspector(container);
   } else if (currentInspectorTab === "text_mining") {
     renderTextMiningInspector(container);
   } else if (currentInspectorTab === "figures") {
@@ -2623,6 +2625,19 @@ async function handleSelectedImportFile(file) {
   summaryDisplay.innerHTML = `<span style="color:#70757a;">ファイルを解析しています...</span>`;
   btnExec.disabled = true;
 
+  // Handle Python / Notebook scripts
+  if (file.name.endsWith(".py") || file.name.endsWith(".ipynb")) {
+    statusBadge.className = "badge badge-success";
+    statusBadge.textContent = "💻 Pythonコード検出";
+    summaryDisplay.innerHTML = `
+      <div><strong>形式:</strong> Python分析スクリプト / Jupyter Notebook</div>
+      <div><strong>展開先:</strong> 右インスペクター [💻 コード監査] タブ</div>
+      <div style="font-size:11.5px; color:#137333; margin-top:4px;">「読み込みを実行」を押すと、コード監査スタジオへ展開し構文・再現性・データリーク診断を実行します。</div>
+    `;
+    btnExec.disabled = false;
+    return;
+  }
+
   try {
     const formData = new FormData();
     formData.append("file", file);
@@ -2668,6 +2683,36 @@ async function executeDocumentImport() {
   const applyImmediately = document.getElementById("chkImportApplyImmediately").checked;
   btnExec.disabled = true;
   btnExec.innerHTML = `<span class="spinner"></span> 適用中...`;
+
+  // Code File Handler (.py, .ipynb)
+  if (selectedImportFile.name.endsWith(".py") || selectedImportFile.name.endsWith(".ipynb")) {
+    const reader = new FileReader();
+    reader.onload = async (e) => {
+      let codeText = e.target.result;
+      if (selectedImportFile.name.endsWith(".ipynb")) {
+        try {
+          const nb = JSON.parse(codeText);
+          const pyLines = [];
+          (nb.cells || []).forEach(c => {
+            if (c.cell_type === "code") {
+              pyLines.push(Array.isArray(c.source) ? c.source.join("") : c.source);
+            }
+          });
+          codeText = pyLines.join("\n\n");
+        } catch (err) {
+          console.warn("Jupyter parse error:", err);
+        }
+      }
+      currentCodeFilename = selectedImportFile.name;
+      currentCodeContent = codeText;
+      closeImportModal();
+      switchInspectorTab("code_inspector");
+      await executeCodeInspection();
+      alert(`🎉「${selectedImportFile.name}」をコード監査スタジオへ読み込み、再現性・構文診断を実行しました！`);
+    };
+    reader.readAsText(selectedImportFile);
+    return;
+  }
 
   try {
     const formData = new FormData();
@@ -3456,4 +3501,288 @@ function renderInspectorProofResultHtml(data) {
     </div>
   `;
 }
+
+/* ==========================================================================
+   Code Quality, Syntax Error & Reproducibility Inspector Implementation
+   ========================================================================== */
+
+let currentCodeFilename = "shunt_acoustic_pipeline.py";
+let currentCodeContent = "";
+let lastCodeInspectResult = null;
+
+function switchInspectorTab(tabName) {
+  document.querySelectorAll(".inspector-tab-btn").forEach(b => b.classList.remove("active"));
+  const targetTab = document.querySelector(`.inspector-tab-btn[data-tab="${tabName}"]`);
+  if (targetTab) {
+    targetTab.classList.add("active");
+  }
+  currentInspectorTab = tabName;
+  renderInspectorContent();
+}
+
+async function renderCodeInspector(container) {
+  // If currentCodeContent is empty, fetch sample code for active domain
+  if (!currentCodeContent) {
+    try {
+      const activeDomain = currentDomain || "medical";
+      const res = await fetch(`/api/code/sample?domain=${activeDomain}`);
+      if (res.ok) {
+        const d = await res.json();
+        currentCodeFilename = d.sample.filename;
+        currentCodeContent = d.sample.code;
+      }
+    } catch (e) {
+      console.warn("Failed to load sample code:", e);
+    }
+  }
+
+  container.innerHTML = `
+    <div style="padding: 8px 4px;">
+      <!-- Header -->
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+        <h4 style="margin: 0; font-size: 13.5px; font-weight: 700; color: #202124; display: flex; align-items: center; gap: 6px;">
+          <span>💻</span> <span>コード監査＆再現性検証</span>
+        </h4>
+        <div style="display: flex; gap: 6px;">
+          <button class="btn btn-outline btn-sm" onclick="loadDomainSampleCode()" style="font-size: 11px; padding: 3px 8px;" title="現在の研究分野の公式分析コードをロード">
+            📥 サンプル読込
+          </button>
+          <label class="btn btn-outline btn-sm" style="font-size: 11px; padding: 3px 8px; cursor: pointer; border-color: #137333; color: #137333;" title="手元PCのPython/Jupyterファイルを選択">
+            📂 開く
+            <input type="file" accept=".py,.ipynb" style="display: none;" onchange="handleCodeFileInput(event)">
+          </label>
+        </div>
+      </div>
+
+      <p style="font-size: 11.5px; color: #5f6368; line-height: 1.45; margin-bottom: 10px;">
+        論文記載のMethods（サンプリングレート・交差検証）とのパラメータ突合、乱数シード固定、およびデータリーク（Data Leakage）を自動監査します。
+      </p>
+
+      <!-- Code Filename & Line Count Bar -->
+      <div style="display: flex; justify-content: space-between; align-items: center; background: #202124; color: #e8eaed; padding: 5px 10px; border-radius: 6px 6px 0 0; font-family: monospace; font-size: 11px;">
+        <span style="display: flex; align-items: center; gap: 6px;">
+          <span>🐍</span> <span id="codeFilenameBadge">${escapeHtml(currentCodeFilename)}</span>
+        </span>
+        <span id="codeLineCountBadge" style="color: #9aa0a6;">${(currentCodeContent.split('\n').length)} lines</span>
+      </div>
+
+      <!-- Code Textarea (Dark Theme Editor Style) -->
+      <div style="position: relative; margin-bottom: 10px;">
+        <textarea id="codeEditorTextarea" class="form-input" style="width: 100%; height: 180px; background: #1e1e1e; color: #d4d4d4; font-family: 'Roboto Mono', 'SFMono-Regular', Consolas, monospace; font-size: 11.5px; line-height: 1.5; border: 1px solid #333; border-radius: 0 0 6px 6px; resize: vertical; tab-size: 4;" oninput="onCodeContentChanged()">${escapeHtml(currentCodeContent)}</textarea>
+      </div>
+
+      <!-- Action Button -->
+      <button id="btnRunCodeInspect" class="btn btn-primary" onclick="executeCodeInspection()" style="width: 100%; font-weight: 700; padding: 7px; margin-bottom: 12px; background: #137333; border-color: #137333;">
+        🚀 コード構文＆再現性監査を実行
+      </button>
+
+      <!-- Inspection Results -->
+      <div id="codeInspectResultContainer">
+        ${lastCodeInspectResult ? renderCodeInspectResultHtml(lastCodeInspectResult) : `
+          <div style="text-align: center; padding: 20px 10px; background: #f8f9fa; border: 1px dashed #dadce0; border-radius: 6px; font-size: 11.5px; color: #70757a;">
+            「🚀 コード構文＆再現性監査を実行」を押すと、構文チェック、データリーク、およびMethodsとの突合結果が表示されます。
+          </div>
+        `}
+      </div>
+    </div>
+  `;
+}
+
+function onCodeContentChanged() {
+  const ta = document.getElementById("codeEditorTextarea");
+  if (ta) {
+    currentCodeContent = ta.value;
+    const badge = document.getElementById("codeLineCountBadge");
+    if (badge) {
+      badge.textContent = `${currentCodeContent.split('\n').length} lines`;
+    }
+  }
+}
+
+async function loadDomainSampleCode() {
+  try {
+    const activeDomain = currentDomain || "medical";
+    const res = await fetch(`/api/code/sample?domain=${activeDomain}`);
+    if (res.ok) {
+      const d = await res.json();
+      currentCodeFilename = d.sample.filename;
+      currentCodeContent = d.sample.code;
+      renderInspectorContent();
+      await executeCodeInspection();
+    }
+  } catch (e) {
+    alert("サンプルコードの読み込みに失敗しました: " + e.message);
+  }
+}
+
+function handleCodeFileInput(event) {
+  if (!event.target || !event.target.files.length) return;
+  const file = event.target.files[0];
+  const reader = new FileReader();
+  reader.onload = async (e) => {
+    let content = e.target.result;
+    if (file.name.endsWith(".ipynb")) {
+      try {
+        const nb = JSON.parse(content);
+        const pyLines = [];
+        (nb.cells || []).forEach(c => {
+          if (c.cell_type === "code") {
+            pyLines.push(Array.isArray(c.source) ? c.source.join("") : c.source);
+          }
+        });
+        content = pyLines.join("\n\n");
+      } catch (err) {
+        console.warn("Jupyter Notebook parse warning:", err);
+      }
+    }
+    currentCodeFilename = file.name;
+    currentCodeContent = content;
+    renderInspectorContent();
+    await executeCodeInspection();
+  };
+  reader.readAsText(file);
+}
+
+async function executeCodeInspection() {
+  const ta = document.getElementById("codeEditorTextarea");
+  const code = ta ? ta.value : currentCodeContent;
+  if (!code.trim()) {
+    alert("検証対象のコードを入力してください。");
+    return;
+  }
+
+  const btn = document.getElementById("btnRunCodeInspect");
+  const origBtnText = btn ? btn.innerHTML : "";
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = `<span class="spinner" style="border-top-color:white;"></span> 監査中...`;
+  }
+
+  // Extract Methods section text for cross-alignment
+  let methodsText = "";
+  if (manuscriptData && manuscriptData.sections) {
+    const mSec = manuscriptData.sections.find(s => s.id === "methods") || manuscriptData.sections[0];
+    methodsText = mSec ? mSec.text : "";
+  }
+
+  try {
+    const res = await fetch("/api/code/inspect", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        code: code,
+        filename: currentCodeFilename,
+        manuscript_text: methodsText,
+        api_key: getApiKey(),
+        admin_user: getAdminAuth().username,
+        admin_pass: getAdminAuth().password
+      })
+    });
+
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "コード監査に失敗しました。");
+
+    lastCodeInspectResult = data;
+    const resContainer = document.getElementById("codeInspectResultContainer");
+    if (resContainer) {
+      resContainer.innerHTML = renderCodeInspectResultHtml(data);
+    }
+
+  } catch (err) {
+    alert(`❌ コード監査エラー: ${err.message}`);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = origBtnText;
+    }
+  }
+}
+
+function renderCodeInspectResultHtml(data) {
+  const review = data.ai_review || {};
+  const verdict = review.overall_verdict || (data.is_syntax_valid && (!data.findings || data.findings.length === 0) ? "READY" : "NEEDS_REVISION");
+
+  let verdictBadge = "";
+  if (verdict === "READY") {
+    verdictBadge = `<span class="badge badge-success" style="font-size: 11px;">✓ READY (再現性・品質 合格)</span>`;
+  } else if (verdict === "NEEDS_REVISION") {
+    verdictBadge = `<span class="badge badge-warning" style="font-size: 11px;">⚠️ 要修正 (要再現性是正)</span>`;
+  } else {
+    verdictBadge = `<span class="badge badge-danger" style="font-size: 11px;">🚨 重大リスク検出</span>`;
+  }
+
+  // Syntax Status
+  let syntaxHtml = "";
+  if (data.is_syntax_valid) {
+    syntaxHtml = `<div style="font-size: 11.5px; color: #137333; margin-bottom: 8px;">✓ 構文チェック: 正常 (Syntax Error なし)</div>`;
+  } else {
+    const err = data.syntax_errors[0] || {};
+    syntaxHtml = `
+      <div style="background: #fce8e6; border: 1px solid #fad2cf; border-radius: 4px; padding: 8px; margin-bottom: 8px; font-size: 11px; color: #c5221f;">
+        <strong>❌ 構文エラー (Line ${err.line}):</strong> ${escapeHtml(err.msg)}<br>
+        <code style="background: white; padding: 2px 4px; border-radius: 3px; display: block; margin-top: 4px;">${escapeHtml(err.line_text || "")}</code>
+      </div>
+    `;
+  }
+
+  // Parameter Alignment with Manuscript
+  let alignHtml = "";
+  if (data.alignment_notes && data.alignment_notes.length > 0) {
+    alignHtml = `
+      <div style="margin-bottom: 10px;">
+        <div style="font-size: 11px; font-weight: 700; color: #3c4043; margin-bottom: 4px;">📋 Methodsセクションとのパラメータ整合性:</div>
+        <div style="display: flex; flex-direction: column; gap: 4px;">
+          ${data.alignment_notes.map(n => `
+            <div style="padding: 6px 8px; border-radius: 4px; font-size: 11px; background: ${n.status === 'MATCH' ? '#e6f4ea' : '#fce8e6'}; border: 1px solid ${n.status === 'MATCH' ? '#ceead6' : '#fad2cf'};">
+              <div style="font-weight: 700; color: ${n.status === 'MATCH' ? '#137333' : '#c5221f'};">${escapeHtml(n.param)}: ${escapeHtml(n.msg)}</div>
+              <div style="font-size: 10.5px; color: #5f6368; margin-top: 2px;">
+                本文: <code>${escapeHtml(n.manuscript_val)}</code> ⇄ コード: <code>${escapeHtml(n.code_val)}</code>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  // Findings List (Data leakage, seed, etc.)
+  let findingsHtml = "";
+  if (data.findings && data.findings.length > 0) {
+    findingsHtml = `
+      <div style="margin-bottom: 10px;">
+        <div style="font-size: 11px; font-weight: 700; color: #3c4043; margin-bottom: 4px;">⚠️ 検出された再現性・学術リスク (${data.findings.length}件):</div>
+        <div style="display: flex; flex-direction: column; gap: 6px;">
+          ${data.findings.map(f => `
+            <div style="padding: 8px 10px; border-radius: 6px; background: #fff; border: 1px solid ${f.severity === 'critical' ? '#fad2cf' : '#feefc3'}; border-left: 4px solid ${f.severity === 'critical' ? '#d93025' : '#f29900'};">
+              <div style="font-weight: 700; font-size: 11.5px; color: #202124; margin-bottom: 2px;">${escapeHtml(f.title)}</div>
+              <div style="font-size: 11px; color: #3c4043; line-height: 1.4; margin-bottom: 4px;">${escapeHtml(f.description)}</div>
+              <div style="font-size: 10.5px; background: #f8f9fa; padding: 4px 6px; border-radius: 3px; color: #1a73e8; border: 1px dashed #dadce0;">
+                <b>💡 推奨修正:</b> ${escapeHtml(f.suggested_fix)}
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  return `
+    <div style="background: white; border: 1px solid #dadce0; border-radius: 8px; padding: 12px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid #eee;">
+        ${verdictBadge}
+        <span style="font-size: 11px; color: #5f6368;">スコア: <b>${review.score || 80}/100</b></span>
+      </div>
+
+      ${syntaxHtml}
+      ${alignHtml}
+      ${findingsHtml}
+
+      <!-- AI Review Summary -->
+      <div style="background: #f8f9fa; border-left: 3px solid #137333; padding: 8px; border-radius: 4px; font-size: 11px; line-height: 1.45; color: #3c4043;">
+        <b>💡 査読エディター講評:</b> ${escapeHtml(review.summary || "コードの構造と再現性を監査しました。")}
+      </div>
+    </div>
+  `;
+}
+
 
