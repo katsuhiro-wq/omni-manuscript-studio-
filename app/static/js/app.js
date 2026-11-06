@@ -194,6 +194,9 @@ async function onDomainChange(domainId) {
     currentCodeContent = "";
     currentCodeFilename = "";
     lastCodeInspectResult = null;
+    currentTableCsv = "";
+    currentTableCaption = "";
+    lastTableResult = null;
 
     renderManuscriptEditor();
     renderInspectorContent();
@@ -466,6 +469,8 @@ function renderInspectorContent() {
     renderProofreaderInspector(container);
   } else if (currentInspectorTab === "code_inspector") {
     renderCodeInspector(container);
+  } else if (currentInspectorTab === "tables") {
+    renderTablesInspector(container);
   } else if (currentInspectorTab === "text_mining") {
     renderTextMiningInspector(container);
   } else if (currentInspectorTab === "figures") {
@@ -2644,6 +2649,19 @@ async function handleSelectedImportFile(file) {
     return;
   }
 
+  // Handle Tabular Data (.csv, .tsv)
+  if (file.name.endsWith(".csv") || file.name.endsWith(".tsv")) {
+    statusBadge.className = "badge badge-success";
+    statusBadge.textContent = "📊 表データ検出";
+    summaryDisplay.innerHTML = `
+      <div><strong>形式:</strong> 表集計データ (CSV / TSV)</div>
+      <div><strong>展開先:</strong> 右インスペクター [📊 表データ] タブ</div>
+      <div style="font-size:11.5px; color:#b06000; margin-top:4px;">「読み込みを実行」を押すと、学術三本線テーブルへ自動変換し本文数値監査を実行します。</div>
+    `;
+    btnExec.disabled = false;
+    return;
+  }
+
   try {
     const formData = new FormData();
     formData.append("file", file);
@@ -2715,6 +2733,22 @@ async function executeDocumentImport() {
       switchInspectorTab("code_inspector");
       await executeCodeInspection();
       alert(`🎉「${selectedImportFile.name}」をコード監査スタジオへ読み込み、再現性・構文診断を実行しました！`);
+    };
+    reader.readAsText(selectedImportFile);
+    return;
+  }
+
+  // Tabular Data Handler (.csv, .tsv)
+  if (selectedImportFile.name.endsWith(".csv") || selectedImportFile.name.endsWith(".tsv")) {
+    const reader = new FileReader();
+    reader.onload = async (e) => {
+      const csvContent = e.target.result;
+      currentTableCsv = csvContent;
+      currentTableCaption = `Table 1. ${selectedImportFile.name.replace(/\.[^/.]+$/, "")}`;
+      closeImportModal();
+      switchInspectorTab("tables");
+      await executeTableProcessing();
+      alert(`🎉「${selectedImportFile.name}」を表データスタジオへ読み込み、学術三本線テーブルへ変換しました！`);
     };
     reader.readAsText(selectedImportFile);
     return;
@@ -3827,6 +3861,281 @@ async function runSelfDiagnosticTest(e) {
     }
   }
 }
+
+/* ==========================================================================
+   Academic Table Studio & Numerical Cross-Audit Implementation
+   ========================================================================== */
+
+let currentTableCsv = "";
+let currentTableCaption = "Table 1. Baseline Demographics and Cohort Characteristics";
+let currentTableView = "html";
+let lastTableResult = null;
+
+async function renderTablesInspector(container) {
+  // If currentTableCsv is empty, fetch sample table for active domain
+  if (!currentTableCsv) {
+    try {
+      const activeDomain = currentDomainId || "medical";
+      const res = await fetch(`/api/table/sample?domain=${activeDomain}`);
+      if (res.ok) {
+        const d = await res.json();
+        currentTableCaption = d.sample.title;
+        currentTableCsv = d.sample.csv;
+      }
+    } catch (e) {
+      console.warn("Failed to load sample table:", e);
+    }
+  }
+
+  container.innerHTML = `
+    <div style="padding: 8px 4px;">
+      <!-- Header -->
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+        <h4 style="margin: 0; font-size: 13.5px; font-weight: 700; color: #202124; display: flex; align-items: center; gap: 6px;">
+          <span>📊</span> <span>表データ＆数値監査 (Table Studio)</span>
+        </h4>
+        <div style="display: flex; gap: 6px;">
+          <button class="btn btn-outline btn-sm" onclick="loadDomainSampleTable()" style="font-size: 11px; padding: 3px 8px;" title="現在の研究分野の公式サンプル表をロード">
+            📥 サンプル読込
+          </button>
+          <label class="btn btn-outline btn-sm" style="font-size: 11px; padding: 3px 8px; cursor: pointer; border-color: #b06000; color: #b06000;" title="手元PCのCSV/TSVファイルを選択">
+            📂 CSVを開く
+            <input type="file" accept=".csv,.tsv" style="display: none;" onchange="handleTableFileInput(event)">
+          </label>
+        </div>
+      </div>
+
+      <p style="font-size: 11.5px; color: #5f6368; line-height: 1.45; margin-bottom: 10px;">
+        CSV集計データから学術三本線テーブル（Booktabs）を自動生成し、本文記載の数値（%、p値等）との食い違いを監査します。
+      </p>
+
+      <!-- Table Caption Input -->
+      <div style="margin-bottom: 8px;">
+        <label style="display: block; font-size: 11px; font-weight: 700; color: #3c4043; margin-bottom: 2px;">表タイトル (Caption):</label>
+        <input type="text" id="tableCaptionInput" class="form-input" style="font-size: 11.5px; padding: 4px 8px;" value="${escapeHtml(currentTableCaption)}" oninput="onTableCaptionChanged()">
+      </div>
+
+      <!-- Format View Tabs -->
+      <div style="display: flex; gap: 4px; border-bottom: 1px solid #dadce0; margin-bottom: 8px;">
+        <button id="tabTableHtml" class="proof-view-tab ${currentTableView === 'html' ? 'active' : ''}" onclick="switchTableView('html')">👁️ 三本線プレビュー</button>
+        <button id="tabTableCsv" class="proof-view-tab ${currentTableView === 'csv' ? 'active' : ''}" onclick="switchTableView('csv')">📝 CSV入力</button>
+        <button id="tabTableLatex" class="proof-view-tab ${currentTableView === 'latex' ? 'active' : ''}" onclick="switchTableView('latex')">📑 LaTeX</button>
+        <button id="tabTableMd" class="proof-view-tab ${currentTableView === 'markdown' ? 'active' : ''}" onclick="switchTableView('markdown')">📋 Markdown</button>
+      </div>
+
+      <!-- View Containers -->
+      <div id="tableViewHtmlContainer" class="${currentTableView === 'html' ? '' : 'hidden'}" style="margin-bottom: 10px; max-height: 220px; overflow: auto; background: white; border: 1px solid #dadce0; border-radius: 6px; padding: 8px;">
+        ${lastTableResult ? lastTableResult.html_table : '<div style="color:#70757a; font-size:11.5px; text-align:center; padding:20px;">「🚀 学術表を整形＆数値監査」を押すとここに三本線テーブルが表示されます。</div>'}
+      </div>
+
+      <div id="tableViewCsvContainer" class="${currentTableView === 'csv' ? '' : 'hidden'}" style="margin-bottom: 10px;">
+        <textarea id="tableCsvTextarea" class="form-input" style="width: 100%; height: 160px; font-family: 'Roboto Mono', monospace; font-size: 11.5px; line-height: 1.4;" oninput="onTableCsvChanged()" placeholder="CSVデータを貼り付けてください...">${escapeHtml(currentTableCsv)}</textarea>
+      </div>
+
+      <div id="tableViewLatexContainer" class="${currentTableView === 'latex' ? '' : 'hidden'}" style="margin-bottom: 10px;">
+        <textarea id="tableLatexTextarea" class="form-input" style="width: 100%; height: 160px; font-family: 'Roboto Mono', monospace; font-size: 11px; line-height: 1.4; background:#fafafa;" readonly placeholder="LaTeXコードがここに生成されます...">${lastTableResult ? escapeHtml(lastTableResult.latex_table) : ''}</textarea>
+      </div>
+
+      <div id="tableViewMdContainer" class="${currentTableView === 'markdown' ? '' : 'hidden'}" style="margin-bottom: 10px;">
+        <textarea id="tableMdTextarea" class="form-input" style="width: 100%; height: 160px; font-family: 'Roboto Mono', monospace; font-size: 11px; line-height: 1.4; background:#fafafa;" readonly placeholder="Markdown表がここに生成されます...">${lastTableResult ? escapeHtml(lastTableResult.markdown_table) : ''}</textarea>
+      </div>
+
+      <!-- Action Button -->
+      <button id="btnRunTableProcess" class="btn btn-primary" onclick="executeTableProcessing()" style="width: 100%; font-weight: 700; padding: 7px; margin-bottom: 12px; background: #b06000; border-color: #b06000;">
+        🚀 学術表を整形＆本文数値監査
+      </button>
+
+      <!-- Numerical Alignment Results & Insert Toolbar -->
+      <div id="tableResultContainer">
+        ${lastTableResult ? renderTableResultHtml(lastTableResult) : ''}
+      </div>
+    </div>
+  `;
+}
+
+function onTableCaptionChanged() {
+  const el = document.getElementById("tableCaptionInput");
+  if (el) currentTableCaption = el.value;
+}
+
+function onTableCsvChanged() {
+  const el = document.getElementById("tableCsvTextarea");
+  if (el) currentTableCsv = el.value;
+}
+
+function switchTableView(view) {
+  currentTableView = view;
+  const container = document.getElementById("inspectorContentContainer");
+  renderTablesInspector(container);
+}
+
+async function loadDomainSampleTable() {
+  try {
+    const activeDomain = currentDomainId || "medical";
+    const res = await fetch(`/api/table/sample?domain=${activeDomain}`);
+    if (res.ok) {
+      const d = await res.json();
+      currentTableCaption = d.sample.title;
+      currentTableCsv = d.sample.csv;
+      renderInspectorContent();
+      await executeTableProcessing();
+    }
+  } catch (e) {
+    alert("サンプル表の読み込みに失敗しました: " + e.message);
+  }
+}
+
+function handleTableFileInput(event) {
+  if (!event.target || !event.target.files.length) return;
+  const file = event.target.files[0];
+  const reader = new FileReader();
+  reader.onload = async (e) => {
+    currentTableCsv = e.target.result;
+    currentTableCaption = `Table 1. ${file.name.replace(/\.[^/.]+$/, "")}`;
+    renderInspectorContent();
+    await executeTableProcessing();
+  };
+  reader.readAsText(file);
+}
+
+async function executeTableProcessing() {
+  const csvTa = document.getElementById("tableCsvTextarea");
+  const csvText = csvTa ? csvTa.value : currentTableCsv;
+  if (!csvText.trim()) {
+    alert("表データ（CSV）を入力してください。");
+    return;
+  }
+
+  const btn = document.getElementById("btnRunTableProcess");
+  const origText = btn ? btn.innerHTML : "";
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = `<span class="spinner" style="border-top-color:white;"></span> 表整形＆照合中...`;
+  }
+
+  // Extract manuscript text for numerical alignment
+  let fullManuscriptText = "";
+  if (manuscriptData && manuscriptData.sections) {
+    fullManuscriptText = manuscriptData.sections.map(s => s.text).join("\n\n");
+  }
+
+  try {
+    const res = await fetch("/api/table/process", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        csv: csvText,
+        caption: currentTableCaption,
+        manuscript_text: fullManuscriptText
+      })
+    });
+
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "表処理に失敗しました。");
+
+    lastTableResult = data;
+    const resContainer = document.getElementById("tableResultContainer");
+    if (resContainer) {
+      resContainer.innerHTML = renderTableResultHtml(data);
+    }
+
+    // Update HTML preview container
+    const previewEl = document.getElementById("tableViewHtmlContainer");
+    if (previewEl) {
+      previewEl.innerHTML = data.html_table;
+    }
+    const latexTa = document.getElementById("tableLatexTextarea");
+    if (latexTa) latexTa.value = data.latex_table;
+    const mdTa = document.getElementById("tableMdTextarea");
+    if (mdTa) mdTa.value = data.markdown_table;
+
+  } catch (err) {
+    alert(`❌ 表生成エラー: ${err.message}`);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = origText;
+    }
+  }
+}
+
+function renderTableResultHtml(data) {
+  let alignHtml = "";
+  if (data.alignment_notes && data.alignment_notes.length > 0) {
+    alignHtml = `
+      <div style="margin-bottom: 12px;">
+        <div style="font-size: 11px; font-weight: 700; color: #3c4043; margin-bottom: 4px;">📋 本文との数値照合 (Numerical Alignment):</div>
+        <div style="display: flex; flex-direction: column; gap: 4px; max-height: 140px; overflow-y: auto;">
+          ${data.alignment_notes.map(n => `
+            <div style="padding: 5px 8px; border-radius: 4px; font-size: 11px; background: ${n.status === 'MATCH' ? '#e6f4ea' : '#f8f9fa'}; border: 1px solid ${n.status === 'MATCH' ? '#ceead6' : '#dadce0'};">
+              <div style="font-weight: 700; color: ${n.status === 'MATCH' ? '#137333' : '#5f6368'};">${escapeHtml(n.metric)}: ${escapeHtml(n.msg)}</div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  return `
+    <div style="background: white; border: 1px solid #dadce0; border-radius: 8px; padding: 12px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+        <span class="badge badge-success" style="font-size: 11px;">✓ 表整形完了 (${data.col_count}列 × ${data.row_count}行)</span>
+        <button class="btn btn-outline btn-sm" onclick="copyTableMarkdown()" style="font-size: 11px; padding: 2px 6px;">
+          📋 MDをコピー
+        </button>
+      </div>
+
+      ${alignHtml}
+
+      <!-- Insert into Section Button -->
+      <div style="display: flex; gap: 6px; margin-top: 8px;">
+        <button class="btn btn-primary btn-sm" onclick="insertTableIntoResultsSection()" style="flex: 1; font-weight: 700; font-size: 11.5px; background: #b06000; border-color: #b06000;">
+          📄 本文 (Resultsセクション) に表を挿入
+        </button>
+      </div>
+    </div>
+  `;
+}
+
+function copyTableMarkdown() {
+  if (!lastTableResult || !lastTableResult.markdown_table) {
+    alert("コピーする表データがありません。");
+    return;
+  }
+  navigator.clipboard.writeText(lastTableResult.markdown_table).then(() => {
+    alert("📋 Markdown表コードをクリップボードにコピーしました！");
+  }).catch(e => alert("コピー失敗: " + e));
+}
+
+function insertTableIntoResultsSection() {
+  if (!lastTableResult || !lastTableResult.markdown_table) {
+    alert("挿入する表がありません。先に「🚀 学術表を整形」を実行してください。");
+    return;
+  }
+
+  // Find Results or Methods section
+  const targetSec = manuscriptData.sections.find(s => s.id === "results") || 
+                    manuscriptData.sections.find(s => s.id === "methods") || 
+                    manuscriptData.sections[0];
+
+  if (!targetSec) {
+    alert("対象セクションが見つかりません。");
+    return;
+  }
+
+  const tableMd = `\n\n${lastTableResult.markdown_table}\n`;
+  const ta = document.getElementById(`textarea-en-${targetSec.id}`);
+  if (ta) {
+    ta.value += tableMd;
+  }
+  targetSec.text += tableMd;
+
+  markUnsaved();
+  saveCurrentManuscript();
+
+  alert(`🎉 セクション「${targetSec.heading}」の末尾に学術表を挿入・保存しました！\n上部の「👁️ 図表プレビュー」からレンダリングを確認できます。`);
+}
+
 
 
 

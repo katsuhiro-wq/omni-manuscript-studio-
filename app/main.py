@@ -19,6 +19,7 @@ from app.routes.export import export_bp
 from app.routes.upload import upload_bp
 from app.routes.proofreading import proofreading_bp
 from app.routes.code_inspector import code_inspector_bp
+from app.routes.table import table_bp
 
 def check_basic_auth():
     """Optional basic authentication check."""
@@ -60,6 +61,7 @@ def create_app():
     app.register_blueprint(upload_bp)
     app.register_blueprint(proofreading_bp)
     app.register_blueprint(code_inspector_bp)
+    app.register_blueprint(table_bp)
 
     @app.route("/")
     def index():
