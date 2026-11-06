@@ -190,7 +190,13 @@ async function onDomainChange(domainId) {
     manuscriptData = data.manuscript;
     referencesList = data.references;
 
+    // Reset code inspector to match new domain
+    currentCodeContent = "";
+    currentCodeFilename = "";
+    lastCodeInspectResult = null;
+
     renderManuscriptEditor();
+    renderInspectorContent();
     await runCitationAudit();
   } catch (err) {
     alert("分野切り替えに失敗しました: " + err.message);
@@ -2732,6 +2738,14 @@ async function executeDocumentImport() {
     if (applyImmediately) {
       manuscriptData = data.manuscript;
       referencesList = data.references || [];
+      if (data.code_script) {
+        currentCodeContent = data.code_script;
+        currentCodeFilename = data.code_filename || "script.py";
+      } else {
+        currentCodeContent = "";
+        currentCodeFilename = "custom_script.py";
+      }
+      lastCodeInspectResult = null;
       renderManuscript();
       renderInspectorContent();
       await runCitationAudit();
@@ -3524,7 +3538,7 @@ async function renderCodeInspector(container) {
   // If currentCodeContent is empty, fetch sample code for active domain
   if (!currentCodeContent) {
     try {
-      const activeDomain = currentDomain || "medical";
+      const activeDomain = currentDomainId || "medical";
       const res = await fetch(`/api/code/sample?domain=${activeDomain}`);
       if (res.ok) {
         const d = await res.json();
@@ -3561,14 +3575,14 @@ async function renderCodeInspector(container) {
       <!-- Code Filename & Line Count Bar -->
       <div style="display: flex; justify-content: space-between; align-items: center; background: #202124; color: #e8eaed; padding: 5px 10px; border-radius: 6px 6px 0 0; font-family: monospace; font-size: 11px;">
         <span style="display: flex; align-items: center; gap: 6px;">
-          <span>🐍</span> <span id="codeFilenameBadge">${escapeHtml(currentCodeFilename)}</span>
+          <span>🐍</span> <span id="codeFilenameBadge">${escapeHtml(currentCodeFilename || "script.py")}</span>
         </span>
-        <span id="codeLineCountBadge" style="color: #9aa0a6;">${(currentCodeContent.split('\n').length)} lines</span>
+        <span id="codeLineCountBadge" style="color: #9aa0a6;">${currentCodeContent ? currentCodeContent.split('\n').length : 0} lines</span>
       </div>
 
       <!-- Code Textarea (Dark Theme Editor Style) -->
       <div style="position: relative; margin-bottom: 10px;">
-        <textarea id="codeEditorTextarea" class="form-input" style="width: 100%; height: 180px; background: #1e1e1e; color: #d4d4d4; font-family: 'Roboto Mono', 'SFMono-Regular', Consolas, monospace; font-size: 11.5px; line-height: 1.5; border: 1px solid #333; border-radius: 0 0 6px 6px; resize: vertical; tab-size: 4;" oninput="onCodeContentChanged()">${escapeHtml(currentCodeContent)}</textarea>
+        <textarea id="codeEditorTextarea" class="form-input" style="width: 100%; height: 180px; background: #1e1e1e; color: #d4d4d4; font-family: 'Roboto Mono', 'SFMono-Regular', Consolas, monospace; font-size: 11.5px; line-height: 1.5; border: 1px solid #333; border-radius: 0 0 6px 6px; resize: vertical; tab-size: 4;" placeholder="# ここに論文の分析スクリプト（Python / PyTorch / Scikit-learn 等）を貼り付けるか、\n# 右上の [📂 開く] から .py または .ipynb ファイルを選択してください。\n# ※「📥 サンプル読込」を押すと現在の研究分野の公式スクリプトをロードできます。" oninput="onCodeContentChanged()">${escapeHtml(currentCodeContent)}</textarea>
       </div>
 
       <!-- Action Button -->
@@ -3601,7 +3615,7 @@ function onCodeContentChanged() {
 
 async function loadDomainSampleCode() {
   try {
-    const activeDomain = currentDomain || "medical";
+    const activeDomain = currentDomainId || "medical";
     const res = await fetch(`/api/code/sample?domain=${activeDomain}`);
     if (res.ok) {
       const d = await res.json();
