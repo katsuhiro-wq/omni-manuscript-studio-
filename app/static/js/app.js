@@ -367,7 +367,8 @@ function renderManuscriptEditor() {
           <span>📄</span> ${escapeHtml(sec.heading)}
         </div>
         <div class="section-tools">
-          <button class="btn btn-outline btn-sm" onclick="openAnnotationModal('${sec.id}')" title="このセクションに校正マーキング・修正提案を作成" style="border-color:#1a73e8; color:#1a73e8; font-weight:600;">📝 修正マーキング</button>
+          <button class="btn btn-outline btn-sm" onclick="openProofreadingStudio('${sec.id}')" title="このセクションを学術トーン・語彙・差分比較で添削" style="border-color:#1a73e8; color:#1a73e8; font-weight:700; background:#e8f0fe;">✨ 学術添削</button>
+          <button class="btn btn-outline btn-sm" onclick="openAnnotationModal('${sec.id}')" title="このセクションに校正マーキング・修正提案を作成" style="border-color:#5f6368; color:#3c4043; font-weight:600;">📝 修正マーキング</button>
           <button class="btn btn-outline btn-sm" onclick="openInsertFigureModal('${sec.id}')" title="このセクションに図表（Figure）を挿入">🖼️ 図表挿入</button>
           <button class="btn btn-outline btn-sm" onclick="refineSection('${sec.id}', 'ama_polish')" title="格調高い学術スタイルに推敲">✨ 学術推敲</button>
           <button class="btn btn-outline btn-sm" onclick="refineSection('${sec.id}', 'concise')" title="意味を保ったまま英文を約20%簡潔化">✂️ 20%簡潔化</button>
@@ -455,6 +456,8 @@ function renderInspectorContent() {
 
   if (currentInspectorTab === "citations") {
     renderCitationsInspector(container);
+  } else if (currentInspectorTab === "proofreader") {
+    renderProofreaderInspector(container);
   } else if (currentInspectorTab === "text_mining") {
     renderTextMiningInspector(container);
   } else if (currentInspectorTab === "figures") {
@@ -2989,3 +2992,468 @@ async function loadProjectFromGoogleDrive(fileId, filename) {
     alert(`❌ 読込エラー: ${err.message}`);
   }
 }
+
+/* ==========================================================================
+   Academic Proofreading Studio & Diff Engine Implementation
+   ========================================================================== */
+
+let currentProofSectionId = null;
+let currentProofMode = "tone_precision";
+let currentProofResultView = "diff";
+let lastProofResult = null;
+
+const PROOF_MODE_DESCRIPTIONS = {
+  "tone_precision": "口語表現や稚拙な言い回しを排し、トップジャーナル水準の格調高く精緻な語彙に洗練します。",
+  "hedging_objective": "査読者に反論されやすい過大主張・誇張（proves, undeniably等）を是正し、適切な学術的客観性を持たせます。",
+  "conciseness": "論旨やエビデンスを損なわずに贅肉・冗長な言い回しを削ぎ落とし、単語数を約15〜25%削減します。",
+  "clarity_active": "主語が曖昧な受動態を著者主体の明瞭な能動態に転換し、長文を読みやすく論理的に再構築します。"
+};
+
+function countWords(str) {
+  if (!str) return 0;
+  const matches = str.trim().match(/\S+/g);
+  return matches ? matches.length : 0;
+}
+
+function openProofreadingStudio(sectionId) {
+  if (!manuscriptData || !manuscriptData.sections || manuscriptData.sections.length === 0) {
+    alert("原稿セクションが存在しません。");
+    return;
+  }
+
+  currentProofSectionId = sectionId || manuscriptData.sections[0].id;
+  const modal = document.getElementById("proofreadingModal");
+  if (!modal) return;
+
+  // Populate Section Select
+  const select = document.getElementById("modalProofSectionSelect");
+  select.innerHTML = "";
+  manuscriptData.sections.forEach(sec => {
+    const opt = document.createElement("option");
+    opt.value = sec.id;
+    opt.textContent = `${sec.heading} (${countWords(sec.text)} words)`;
+    if (sec.id === currentProofSectionId) {
+      opt.selected = true;
+    }
+    select.appendChild(opt);
+  });
+
+  // Set Target Text
+  loadSectionTextToProofModal(currentProofSectionId);
+
+  // Set Active Mode Chip
+  selectProofMode(currentProofMode);
+
+  modal.classList.remove("hidden");
+}
+
+function closeProofreadingModal() {
+  const modal = document.getElementById("proofreadingModal");
+  if (modal) modal.classList.add("hidden");
+}
+
+function loadSectionTextToProofModal(sectionId) {
+  const taEditor = document.getElementById(`textarea-en-${sectionId}`);
+  let text = "";
+  if (taEditor) {
+    text = taEditor.value;
+  } else {
+    const sec = manuscriptData.sections.find(s => s.id === sectionId);
+    text = sec ? (sec.text || "") : "";
+  }
+
+  const inputTa = document.getElementById("modalProofInputText");
+  inputTa.value = text;
+  updateModalProofWordCount();
+
+  // Reset or re-evaluate result container
+  document.getElementById("modalProofResultContainer").classList.add("hidden");
+  lastProofResult = null;
+}
+
+function onModalProofSectionChange() {
+  const select = document.getElementById("modalProofSectionSelect");
+  currentProofSectionId = select.value;
+  loadSectionTextToProofModal(currentProofSectionId);
+}
+
+function selectProofMode(mode) {
+  currentProofMode = mode;
+  document.querySelectorAll("#modalProofModeContainer .proof-mode-chip").forEach(chip => {
+    if (chip.dataset.mode === mode) {
+      chip.classList.add("active");
+    } else {
+      chip.classList.remove("active");
+    }
+  });
+
+  const descEl = document.getElementById("modalProofModeDesc");
+  if (descEl) {
+    descEl.textContent = PROOF_MODE_DESCRIPTIONS[mode] || "";
+  }
+}
+
+function updateModalProofWordCount() {
+  const inputTa = document.getElementById("modalProofInputText");
+  const countSpan = document.getElementById("modalProofWordCount");
+  if (inputTa && countSpan) {
+    countSpan.textContent = `単語数: ${countWords(inputTa.value)} words`;
+  }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  const inputTa = document.getElementById("modalProofInputText");
+  if (inputTa) {
+    inputTa.addEventListener("input", updateModalProofWordCount);
+  }
+});
+
+async function executeProofreadModal() {
+  const inputTa = document.getElementById("modalProofInputText");
+  const text = (inputTa ? inputTa.value : "").trim();
+  if (!text) {
+    alert("添削対象のテキストを入力してください。");
+    return;
+  }
+
+  const btn = document.getElementById("btnRunProofread");
+  const origBtnHtml = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = `<span class="spinner" style="border-top-color:white;"></span> 添削・差分解析中...`;
+
+  const sec = manuscriptData.sections.find(s => s.id === currentProofSectionId);
+  const sectionName = sec ? sec.heading : "Section";
+
+  try {
+    const res = await fetch("/api/proofread/inspect", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        text: text,
+        mode: currentProofMode,
+        section_name: sectionName,
+        api_key: getApiKey(),
+        admin_user: getAdminAuth().username,
+        admin_pass: getAdminAuth().password
+      })
+    });
+
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || "添削処理中にエラーが発生しました。");
+    }
+
+    lastProofResult = data;
+    renderProofResult(data);
+
+  } catch (err) {
+    alert(`❌ エラー: ${err.message}`);
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = origBtnHtml;
+  }
+}
+
+function renderProofResult(data) {
+  const container = document.getElementById("modalProofResultContainer");
+  container.classList.remove("hidden");
+
+  // Badges
+  document.getElementById("modalResultModeBadge").textContent = data.mode_name;
+  document.getElementById("modalResultSourceBadge").textContent = data.source;
+
+  // Diff Stats
+  const stats = data.diff_stats || {};
+  const statsEl = document.getElementById("modalResultStatsContainer");
+  const diffSign = stats.diff_words >= 0 ? `+${stats.diff_words}` : `${stats.diff_words}`;
+  const diffColor = stats.diff_words < 0 ? '#137333' : (stats.diff_words > 0 ? '#1a73e8' : '#5f6368');
+
+  statsEl.innerHTML = `
+    <span class="proof-stat-pill">原文: <b>${stats.orig_words}語</b></span>
+    <span style="color:#bdc1c6;">→</span>
+    <span class="proof-stat-pill">修正後: <b>${stats.rev_words}語</b></span>
+    <span class="proof-stat-pill" style="color:${diffColor}; background:#e8f0fe;">
+      変化: <b>${diffSign}語 (${stats.diff_pct}%)</b>
+    </span>
+    <span class="proof-stat-pill" style="color:#c5221f; background:#fce8e6;">
+      削除: <b>${stats.deleted_tokens}</b>
+    </span>
+    <span class="proof-stat-pill" style="color:#137333; background:#e6f4ea;">
+      追加: <b>${stats.added_tokens}</b>
+    </span>
+  `;
+
+  // Visual Diff Pane
+  const diffPane = document.getElementById("proofViewDiff");
+  diffPane.innerHTML = data.diff_html || "";
+
+  // Revised Clean Text Pane
+  const revTextarea = document.getElementById("modalProofRevisedTextarea");
+  revTextarea.value = data.revised_text || "";
+
+  // Side-by-Side Comparison
+  document.getElementById("modalProofSideOrig").textContent = data.original_text || "";
+  document.getElementById("modalProofSideRev").textContent = data.revised_text || "";
+
+  // Rationale & Improvements
+  document.getElementById("modalProofRationale").textContent = data.rationale || "";
+  const impList = document.getElementById("modalProofImprovementsList");
+  impList.innerHTML = "";
+  if (data.improvements && data.improvements.length > 0) {
+    data.improvements.forEach(item => {
+      const li = document.createElement("li");
+      li.textContent = item;
+      impList.appendChild(li);
+    });
+  } else {
+    const li = document.createElement("li");
+    li.textContent = "学術スタイル標準に適合しています。";
+    impList.appendChild(li);
+  }
+
+  // Set default view
+  switchProofResultView(currentProofResultView);
+
+  // Smooth scroll to results
+  container.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function switchProofResultView(view) {
+  currentProofResultView = view;
+
+  document.getElementById("tabBtnDiff").classList.toggle("active", view === "diff");
+  document.getElementById("tabBtnRevised").classList.toggle("active", view === "revised");
+  document.getElementById("tabBtnSideBySide").classList.toggle("active", view === "side_by_side");
+
+  document.getElementById("proofViewDiff").classList.toggle("hidden", view !== "diff");
+  document.getElementById("proofViewRevised").classList.toggle("hidden", view !== "revised");
+  document.getElementById("proofViewSideBySide").classList.toggle("hidden", view !== "side_by_side");
+}
+
+function applyProofToSection() {
+  if (!lastProofResult || !lastProofResult.revised_text) {
+    alert("適用する添削結果がありません。先に添削を実行してください。");
+    return;
+  }
+
+  const sec = manuscriptData.sections.find(s => s.id === currentProofSectionId);
+  if (!sec) {
+    alert("対象セクションが見つかりません。");
+    return;
+  }
+
+  const revised = document.getElementById("modalProofRevisedTextarea").value || lastProofResult.revised_text;
+
+  // Apply to textarea
+  const ta = document.getElementById(`textarea-en-${currentProofSectionId}`);
+  if (ta) {
+    ta.value = revised;
+  }
+  sec.text = revised;
+
+  markUnsaved();
+  saveCurrentManuscript();
+
+  closeProofreadingModal();
+  alert(`✨ セクション「${sec.heading}」に添削修正案を適用・保存しました！`);
+}
+
+function copyProofRevisedText() {
+  if (!lastProofResult || !lastProofResult.revised_text) {
+    alert("コピーする修正案がありません。");
+    return;
+  }
+  const text = document.getElementById("modalProofRevisedTextarea").value || lastProofResult.revised_text;
+  navigator.clipboard.writeText(text).then(() => {
+    alert("📋 修正案テキストをクリップボードにコピーしました！");
+  }).catch(err => {
+    alert("クリップボードへのコピーに失敗しました: " + err);
+  });
+}
+
+function saveProofAsAnnotation() {
+  if (!lastProofResult || !lastProofResult.revised_text) {
+    alert("保存する添削結果がありません。");
+    return;
+  }
+
+  const sec = manuscriptData.sections.find(s => s.id === currentProofSectionId);
+  const secName = sec ? sec.heading : "General";
+
+  const newAnnotation = {
+    id: "ann_" + Date.now(),
+    section_id: currentProofSectionId,
+    category: "grammar",
+    target_text: (lastProofResult.original_text || "").substring(0, 140) + "...",
+    comment: `【${lastProofResult.mode_name}】${lastProofResult.rationale}`,
+    suggested_revision: document.getElementById("modalProofRevisedTextarea").value || lastProofResult.revised_text,
+    created_at: new Date().toISOString()
+  };
+
+  if (!manuscriptData.annotations) {
+    manuscriptData.annotations = [];
+  }
+  manuscriptData.annotations.push(newAnnotation);
+
+  markUnsaved();
+  saveCurrentManuscript();
+  renderManuscriptEditor();
+
+  alert(`📝 修正提案をセクション「${secName}」の校正マーキングカードとして保存しました！\n後からいつでもワンクリックで適用できます。`);
+}
+
+// Inspector Tab: Proofreader Panel Rendering
+function renderProofreaderInspector(container) {
+  if (!manuscriptData || !manuscriptData.sections || manuscriptData.sections.length === 0) {
+    container.innerHTML = `<p style="color:#666;">原稿データがありません。</p>`;
+    return;
+  }
+
+  const activeSecId = currentProofSectionId || manuscriptData.sections[0].id;
+  const currentSec = manuscriptData.sections.find(s => s.id === activeSecId) || manuscriptData.sections[0];
+
+  container.innerHTML = `
+    <div style="padding: 10px 4px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+        <h4 style="margin: 0; font-size: 14px; font-weight: 700; color: #202124; display: flex; align-items: center; gap: 6px;">
+          <span>✨</span> 学術文書添削スタジオ
+        </h4>
+        <button class="btn btn-outline btn-sm" onclick="openProofreadingStudio('${currentSec.id}')" style="font-weight: 600; border-color: #1a73e8; color: #1a73e8;">
+          🖥️ フル画面スタジオ
+        </button>
+      </div>
+
+      <p style="font-size: 11.5px; color: #5f6368; line-height: 1.5; margin-bottom: 12px;">
+        トップジャーナル査読基準に準拠した文体洗練、客観ヘッジング、語数削減、ビジュアルDiff照合を実行します。
+      </p>
+
+      <!-- Section Switcher -->
+      <div style="margin-bottom: 10px;">
+        <label style="display: block; font-size: 11px; font-weight: 700; color: #3c4043; margin-bottom: 4px;">対象セクション:</label>
+        <select id="inspectorProofSectionSelect" class="form-input" style="font-size: 11.5px; padding: 4px 8px;" onchange="onInspectorProofSectionChange()">
+          ${manuscriptData.sections.map(s => `
+            <option value="${s.id}" ${s.id === currentSec.id ? 'selected' : ''}>${escapeHtml(s.heading)} (${countWords(s.text)}語)</option>
+          `).join('')}
+        </select>
+      </div>
+
+      <!-- Mode Selector -->
+      <div style="margin-bottom: 12px;">
+        <label style="display: block; font-size: 11px; font-weight: 700; color: #3c4043; margin-bottom: 4px;">添削目標 (Mode):</label>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
+          <button class="proof-mode-chip ${currentProofMode === 'tone_precision' ? 'active' : ''}" onclick="selectInspectorProofMode('tone_precision')">✨ 学術トーン</button>
+          <button class="proof-mode-chip ${currentProofMode === 'hedging_objective' ? 'active' : ''}" onclick="selectInspectorProofMode('hedging_objective')">🛡️ 控えめ表現</button>
+          <button class="proof-mode-chip ${currentProofMode === 'conciseness' ? 'active' : ''}" onclick="selectInspectorProofMode('conciseness')">✂️ 簡潔化・圧縮</button>
+          <button class="proof-mode-chip ${currentProofMode === 'clarity_active' ? 'active' : ''}" onclick="selectInspectorProofMode('clarity_active')">🔍 明確・能動態</button>
+        </div>
+      </div>
+
+      <!-- Action Button -->
+      <button id="btnRunInspectorProof" class="btn btn-primary" onclick="executeInspectorProofread()" style="width: 100%; font-weight: 700; padding: 8px; margin-bottom: 14px;">
+        🚀 このセクションを添削
+      </button>
+
+      <!-- Results in Inspector -->
+      <div id="inspectorProofResultContainer">
+        ${lastProofResult ? renderInspectorProofResultHtml(lastProofResult) : `
+          <div style="text-align: center; padding: 24px 10px; background: #f8f9fa; border: 1px dashed #dadce0; border-radius: 6px; font-size: 11.5px; color: #70757a;">
+            上の「🚀 このセクションを添削」を押すと、ここにビジュアル差分とエディター講評が表示されます。
+          </div>
+        `}
+      </div>
+    </div>
+  `;
+}
+
+function onInspectorProofSectionChange() {
+  const sel = document.getElementById("inspectorProofSectionSelect");
+  if (sel) {
+    currentProofSectionId = sel.value;
+  }
+}
+
+function selectInspectorProofMode(mode) {
+  currentProofMode = mode;
+  const container = document.getElementById("inspectorContentContainer");
+  renderProofreaderInspector(container);
+}
+
+async function executeInspectorProofread() {
+  const sel = document.getElementById("inspectorProofSectionSelect");
+  const secId = sel ? sel.value : (currentProofSectionId || manuscriptData.sections[0].id);
+  const sec = manuscriptData.sections.find(s => s.id === secId);
+  if (!sec) return;
+
+  const ta = document.getElementById(`textarea-en-${secId}`);
+  const text = ta ? ta.value : sec.text;
+
+  const btn = document.getElementById("btnRunInspectorProof");
+  const origBtnText = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = `<span class="spinner" style="border-top-color:white;"></span> 添削中...`;
+
+  try {
+    const res = await fetch("/api/proofread/inspect", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        text: text,
+        mode: currentProofMode,
+        section_name: sec.heading,
+        api_key: getApiKey(),
+        admin_user: getAdminAuth().username,
+        admin_pass: getAdminAuth().password
+      })
+    });
+
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "添削に失敗しました。");
+
+    lastProofResult = data;
+    currentProofSectionId = secId;
+    const resContainer = document.getElementById("inspectorProofResultContainer");
+    if (resContainer) {
+      resContainer.innerHTML = renderInspectorProofResultHtml(data);
+    }
+  } catch (err) {
+    alert(`❌ エラー: ${err.message}`);
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = origBtnText;
+  }
+}
+
+function renderInspectorProofResultHtml(data) {
+  const stats = data.diff_stats || {};
+  const diffSign = stats.diff_words >= 0 ? `+${stats.diff_words}` : `${stats.diff_words}`;
+  const diffColor = stats.diff_words < 0 ? '#137333' : (stats.diff_words > 0 ? '#1a73e8' : '#5f6368');
+
+  return `
+    <div style="background: white; border: 1px solid #dadce0; border-radius: 8px; padding: 12px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+        <span class="badge badge-success" style="font-size: 11px;">${escapeHtml(data.mode_name)}</span>
+        <span style="font-size: 11px; font-weight: 600; color: ${diffColor};">
+          変化: ${diffSign}語 (${stats.diff_pct}%)
+        </span>
+      </div>
+
+      <div style="font-size: 12px; line-height: 1.6; background: #fafafa; border: 1px solid #e8eaed; border-radius: 6px; padding: 10px; max-height: 180px; overflow-y: auto; margin-bottom: 10px;">
+        ${data.diff_html || ""}
+      </div>
+
+      <div style="background: #f8f9fa; border-left: 3px solid #1a73e8; padding: 8px; border-radius: 4px; font-size: 11px; line-height: 1.4; color: #3c4043; margin-bottom: 10px;">
+        <b>💡 エディター講評:</b> ${escapeHtml(data.rationale || "")}
+      </div>
+
+      <div style="display: flex; gap: 6px;">
+        <button class="btn btn-primary btn-sm" onclick="applyProofToSection()" style="flex: 1; font-weight: 700; font-size: 11.5px;">
+          ⚡ 本文に適用
+        </button>
+        <button class="btn btn-outline btn-sm" onclick="openProofreadingStudio('${currentProofSectionId}')" style="font-size: 11.5px; border-color: #1a73e8; color: #1a73e8;" title="詳細スタジオを開く">
+          🔍 詳細比較
+        </button>
+      </div>
+    </div>
+  `;
+}
+

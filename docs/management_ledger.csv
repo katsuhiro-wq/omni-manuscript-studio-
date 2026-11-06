@@ -6,3 +6,6 @@ OMS-004,2026-10-25,6b20c2d,エクスポート拡張,Base64インライン画像�
 OMS-005,2026-10-25,1af4984,エクスポート拡張,高解像度インライン図表およびAMAスタイル参考文献リスト内包のWord原稿（.docx）直接ダウンロード機能の実装,"app/services/export_service.py, app/routes/export.py, app/templates/index.html",インライン画像2件・段落構造確認,完了
 OMS-006,2026-10-25,1af4984,バージョン管理,GitHubリモートリポジトリ（katsuhiro-wq/omni-manuscript-studio-）開設および初期コード一括プッシュ完了,Git Repository (remote: origin),全75オブジェクト同期確認,完了
 OMS-007,2026-10-25,2bbb951,進捗管理・ドキュメント,開発進捗レポート（progress_report.md）および履歴管理票（management_ledger.csv）の策定・記録,"docs/progress_report.md, docs/management_ledger.csv",ローカル生成およびGit追跡確認,完了
+OMS-008,2026-11-04,13cdd79,セキュリティ＆校正,"Admin RBAC認証によるホストAIアンロック、校正マーキング（Annotations）、AIプロンプト直接修正、監査ログCSV出力の実装","app/routes/audit.py, app/routes/gemini.py, app/services/gemini_service.py",認証・置換・CSV出力テスト合格,完了
+OMS-009,2026-11-04,0aaf1f7,ゼロトラスト連携,"ローカルファイルインポート（Word .docx / Markdown .md / .oms）、プロジェクト完全エクスポート、Google Drive BYOS連携","app/routes/upload.py, app/services/import_service.py, app/routes/export.py",ゼロトラスト読込・復元動作確認,完了
+OMS-010,2026-11-07,aff0c2e,学術推敲プラグイン,"学術文書添削スタジオ（Academic Proofreader）プラグインの実装（4大モード、単語レベルDiff、エディター講評、ワンクリック適用）","app/routes/proofreading.py, app/services/proofreading_service.py, app/static/js/app.js, app/static/css/style.css, app/templates/index.html",全モードDiff・単語統計・テスト合格,完了

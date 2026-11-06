@@ -17,6 +17,7 @@ from app.routes.gemini import gemini_bp
 from app.routes.audit import audit_bp, record_audit_entry
 from app.routes.export import export_bp
 from app.routes.upload import upload_bp
+from app.routes.proofreading import proofreading_bp
 
 def check_basic_auth():
     """Optional basic authentication check."""
@@ -56,6 +57,7 @@ def create_app():
     app.register_blueprint(audit_bp)
     app.register_blueprint(export_bp)
     app.register_blueprint(upload_bp)
+    app.register_blueprint(proofreading_bp)
 
     @app.route("/")
     def index():

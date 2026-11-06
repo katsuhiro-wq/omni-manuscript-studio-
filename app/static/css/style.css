@@ -525,3 +525,88 @@ div.vis-tooltip {
   max-width: 320px;
   line-height: 1.45;
 }
+
+/* ==========================================================================
+   Academic Proofreading Studio & Diff Highlighting Styles
+   ========================================================================== */
+.diff-del {
+  background-color: #fce8e6;
+  color: #c5221f;
+  text-decoration: line-through;
+  padding: 1px 4px;
+  border-radius: 3px;
+  margin: 0 1px;
+  display: inline;
+  font-weight: 500;
+}
+
+.diff-ins {
+  background-color: #e6f4ea;
+  color: #137333;
+  text-decoration: underline;
+  padding: 1px 4px;
+  border-radius: 3px;
+  margin: 0 1px;
+  display: inline;
+  font-weight: 600;
+}
+
+.proof-mode-chip {
+  padding: 5px 12px;
+  font-size: 11.5px;
+  font-weight: 600;
+  border: 1px solid #dadce0;
+  border-radius: 16px;
+  background: white;
+  color: #3c4043;
+  cursor: pointer;
+  transition: all 0.18s ease-in-out;
+  white-space: nowrap;
+}
+
+.proof-mode-chip:hover {
+  background: #f1f3f4;
+  border-color: #bdc1c6;
+  color: #202124;
+}
+
+.proof-mode-chip.active {
+  background: #1a73e8;
+  border-color: #1a73e8;
+  color: white;
+  box-shadow: 0 1px 4px rgba(26, 115, 232, 0.35);
+}
+
+.proof-view-tab {
+  padding: 6px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  border: none;
+  background: none;
+  color: #5f6368;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  transition: all 0.15s ease-in-out;
+}
+
+.proof-view-tab:hover {
+  color: #1a73e8;
+}
+
+.proof-view-tab.active {
+  color: #1a73e8;
+  border-bottom-color: #1a73e8;
+}
+
+.proof-stat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 12px;
+  font-size: 11px;
+  font-weight: 600;
+  background: #f1f3f4;
+  color: #3c4043;
+}
+

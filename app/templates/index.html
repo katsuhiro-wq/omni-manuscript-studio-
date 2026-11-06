@@ -155,6 +155,7 @@
       <div class="panel-toolbar">
         <ul class="nav-tabs">
           <li class="nav-tab inspector-tab-btn active" data-tab="citations">🔍 引用照合</li>
+          <li class="nav-tab inspector-tab-btn" data-tab="proofreader" style="font-weight:700; color:#1a73e8;">✨ 学術文書添削</li>
           <li class="nav-tab inspector-tab-btn" data-tab="text_mining">📊 文書マイニング</li>
           <li class="nav-tab inspector-tab-btn" data-tab="figures">🖼️ 図表・画像照合</li>
           <li class="nav-tab inspector-tab-btn" data-tab="library">📚 参考文献・PubMed</li>
@@ -539,6 +540,130 @@
 
       <div class="modal-footer" style="padding: 12px 20px; background: #f8f9fa; border-top: 1px solid #dadce0; display: flex; justify-content: flex-end;">
         <button class="btn btn-outline" onclick="closeGoogleDriveModal()">閉じる</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Academic Proofreading Studio Modal -->
+  <div id="proofreadingModal" class="modal-overlay hidden">
+    <div class="modal-content" style="max-width: 900px; width: 94vw; max-height: 92vh; display: flex; flex-direction: column;">
+      <div class="modal-header" style="background: linear-gradient(135deg, #1a73e8 0%, #0d47a1 100%); color: white; padding: 14px 20px; border-radius: 8px 8px 0 0;">
+        <div style="display:flex; align-items:center; gap:10px;">
+          <span style="font-size:22px;">✨</span>
+          <div>
+            <h3 style="margin:0; font-size:16px; font-weight:700; color:white;">学術文書添削スタジオ (Academic Proofreading Studio)</h3>
+            <p style="margin:2px 0 0 0; font-size:11.5px; color:#e8f0fe;">
+              トップジャーナル査読基準に基づく学術トーン向上・客観ヘッジング・語数圧縮・ビジュアル差分照合
+            </p>
+          </div>
+        </div>
+        <button onclick="closeProofreadingModal()" style="background:none; border:none; font-size:22px; cursor:pointer; color:white; opacity:0.85;">&times;</button>
+      </div>
+
+      <div class="modal-body" style="padding: 18px 20px; overflow-y: auto; flex: 1;">
+        <!-- Control Bar: Target Section & Mode Selection -->
+        <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; background: #f8f9fa; border: 1px solid #e8eaed; border-radius: 8px; padding: 12px 14px; margin-bottom: 16px;">
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <label style="font-size: 12px; font-weight: 700; color: #3c4043; white-space: nowrap;">📄 対象セクション:</label>
+            <select id="modalProofSectionSelect" class="form-input" style="padding: 5px 10px; font-size: 12px; font-weight: 600; min-width: 180px;" onchange="onModalProofSectionChange()">
+              <!-- Populated dynamically -->
+            </select>
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;" id="modalProofModeContainer">
+            <button class="proof-mode-chip active" data-mode="tone_precision" onclick="selectProofMode('tone_precision')">✨ 学術トーン</button>
+            <button class="proof-mode-chip" data-mode="hedging_objective" onclick="selectProofMode('hedging_objective')">🛡️ 控えめ客観性</button>
+            <button class="proof-mode-chip" data-mode="conciseness" onclick="selectProofMode('conciseness')">✂️ 簡潔化・圧縮</button>
+            <button class="proof-mode-chip" data-mode="clarity_active" onclick="selectProofMode('clarity_active')">🔍 明確化・能動態</button>
+          </div>
+        </div>
+
+        <!-- Mode Description Banner -->
+        <div id="modalProofModeDesc" style="font-size: 11.5px; color: #1a73e8; background: #e8f0fe; padding: 8px 12px; border-radius: 6px; margin-bottom: 14px; border-left: 3px solid #1a73e8;">
+          口語表現や稚拙な言い回しを排し、トップジャーナル水準の格調高く精緻な語彙に洗練します。
+        </div>
+
+        <!-- Editor & Target Passage Area -->
+        <div style="margin-bottom: 14px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+            <label style="font-size: 12px; font-weight: 700; color: #3c4043;">🇺🇸 添削対象テキスト (英文):</label>
+            <span id="modalProofWordCount" style="font-size: 11px; color: #5f6368;">単語数: 0 words</span>
+          </div>
+          <textarea id="modalProofInputText" class="form-input" style="width: 100%; height: 110px; font-size: 12.5px; font-family: 'Roboto Mono', monospace; line-height: 1.5; resize: vertical;" placeholder="添削したい英文を入力、または上記からセクションを選択してください..."></textarea>
+        </div>
+
+        <div style="display: flex; justify-content: flex-end; margin-bottom: 16px;">
+          <button id="btnRunProofread" class="btn btn-primary" onclick="executeProofreadModal()" style="padding: 8px 18px; font-weight: 700; box-shadow: 0 1px 3px rgba(26,115,232,0.3);">
+            🚀 添削・差分解析を実行
+          </button>
+        </div>
+
+        <!-- Result Container (Initially hidden until executed) -->
+        <div id="modalProofResultContainer" class="hidden" style="border: 1px solid #dadce0; border-radius: 8px; padding: 16px; background: white;">
+          <!-- Result Header & Diff Stats Badges -->
+          <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid #e8eaed;">
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <span id="modalResultModeBadge" class="badge badge-success" style="font-size: 11.5px; padding: 4px 8px;">✨ 学術トーン</span>
+              <span id="modalResultSourceBadge" class="badge" style="background:#e8f0fe; color:#1a73e8; font-size: 11px;">Gemini 1.5</span>
+            </div>
+            <div id="modalResultStatsContainer" style="display: flex; align-items: center; gap: 10px; font-size: 12px;">
+              <!-- Populated dynamically with diff statistics -->
+            </div>
+          </div>
+
+          <!-- View Switcher Tabs -->
+          <div style="display: flex; gap: 4px; border-bottom: 2px solid #e8eaed; margin-bottom: 12px;">
+            <button id="tabBtnDiff" class="proof-view-tab active" onclick="switchProofResultView('diff')">🔍 ビジュアル差分 (Diff)</button>
+            <button id="tabBtnRevised" class="proof-view-tab" onclick="switchProofResultView('revised')">📄 修正後テキスト</button>
+            <button id="tabBtnSideBySide" class="proof-view-tab" onclick="switchProofResultView('side_by_side')">⚖️ 左右比較 (Side-by-Side)</button>
+          </div>
+
+          <!-- View 1: Visual Inline Diff -->
+          <div id="proofViewDiff" class="proof-view-pane" style="font-size: 13.5px; line-height: 1.8; padding: 14px; background: #fafafa; border: 1px solid #e8eaed; border-radius: 6px; min-height: 100px; color: #202124;">
+            <!-- Rendered HTML with del and ins tags -->
+          </div>
+
+          <!-- View 2: Revised Clean Text -->
+          <div id="proofViewRevised" class="proof-view-pane hidden">
+            <textarea id="modalProofRevisedTextarea" class="form-input" style="width: 100%; height: 130px; font-size: 13px; font-family: 'Roboto Mono', monospace; line-height: 1.6;" placeholder="修正後テキスト"></textarea>
+          </div>
+
+          <!-- View 3: Side-by-Side Comparison -->
+          <div id="proofViewSideBySide" class="proof-view-pane hidden" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+            <div>
+              <div style="font-size: 11px; font-weight: 700; color: #c5221f; margin-bottom: 4px; text-transform: uppercase;">原文 (Original)</div>
+              <div id="modalProofSideOrig" style="padding: 10px; background: #fdf7f7; border: 1px solid #fad2cf; border-radius: 6px; font-size: 12px; line-height: 1.6; max-height: 200px; overflow-y: auto;"></div>
+            </div>
+            <div>
+              <div style="font-size: 11px; font-weight: 700; color: #137333; margin-bottom: 4px; text-transform: uppercase;">修正案 (Revised)</div>
+              <div id="modalProofSideRev" style="padding: 10px; background: #e6f4ea; border: 1px solid #ceead6; border-radius: 6px; font-size: 12px; line-height: 1.6; max-height: 200px; overflow-y: auto;"></div>
+            </div>
+          </div>
+
+          <!-- Editorial Insights & Rationale Box -->
+          <div style="margin-top: 14px; padding: 12px; background: #f8f9fa; border-radius: 6px; border-left: 4px solid #1a73e8;">
+            <div style="font-size: 12px; font-weight: 700; color: #202124; margin-bottom: 4px;">💡 エディター講評 & 改善ポイント:</div>
+            <p id="modalProofRationale" style="margin: 0 0 6px 0; font-size: 12px; color: #3c4043; line-height: 1.5;"></p>
+            <ul id="modalProofImprovementsList" style="margin: 0; padding-left: 20px; font-size: 11.5px; color: #1a73e8; line-height: 1.5;">
+              <!-- Populated dynamically -->
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer" style="padding: 12px 20px; background: #f8f9fa; border-top: 1px solid #dadce0; display: flex; justify-content: space-between; align-items: center;">
+        <button class="btn btn-outline btn-sm" onclick="closeProofreadingModal()">キャンセル</button>
+        <div style="display: flex; gap: 8px;">
+          <button id="btnProofCopy" class="btn btn-outline btn-sm" onclick="copyProofRevisedText()" title="修正案テキストをクリップボードへコピー">
+            📋 修正案をコピー
+          </button>
+          <button id="btnProofSaveAnnotation" class="btn btn-outline btn-sm" onclick="saveProofAsAnnotation()" style="border-color:#1a73e8; color:#1a73e8; font-weight:600;" title="後で検討できるように校正マーキングカードとして保存">
+            📝 マーキングとして保存
+          </button>
+          <button id="btnProofApply" class="btn btn-primary btn-sm" onclick="applyProofToSection()" style="font-weight:700;" title="このセクションの英文に修正案を反映します">
+            ⚡ 本文に適用する
+          </button>
+        </div>
       </div>
     </div>
   </div>
