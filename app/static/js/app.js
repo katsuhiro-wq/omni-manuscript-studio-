@@ -257,10 +257,6 @@ async function onDomainChange(domainId) {
     alert("分野切り替えに失敗しました: " + err.message);
   }
 }
-  } catch (err) {
-    alert("分野切り替えに失敗しました: " + err.message);
-  }
-}
 
 // View Mode Control
 function setViewMode(mode) {

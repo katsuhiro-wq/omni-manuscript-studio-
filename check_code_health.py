@@ -66,14 +66,28 @@ def main():
     start_time = time.time()
 
     # Step 1: Syntax & Compilation Check
-    print(f"\n{BOLD}[1/3] Python 構文解析＆コンパイル検証...{RESET}")
+    print(f"\n{BOLD}[1/3] Python & JavaScript 構文解析＆コンパイル検証...{RESET}")
     count, syntax_errors = check_python_syntax(PROJECT_ROOT)
+    
+    # Check JS syntax with node if available
+    import subprocess
+    js_file = PROJECT_ROOT / "app" / "static" / "js" / "app.js"
+    if js_file.exists():
+        try:
+            res = subprocess.run(["node", "-c", str(js_file)], capture_output=True, text=True)
+            if res.returncode != 0:
+                syntax_errors.append(f"app/static/js/app.js (JavaScript): {res.stderr.strip()}")
+            else:
+                count += 1
+        except Exception:
+            pass
+
     if syntax_errors:
         print(f"  {RED}❌ {len(syntax_errors)} 件の構文エラーが検出されました:{RESET}")
         for err in syntax_errors:
             print(f"    - {err}")
     else:
-        print(f"  {GREEN}✓ 全 {count} 個の Python ファイルで構文エラー 0 件 (正常){RESET}")
+        print(f"  {GREEN}✓ 全 {count} 個のソースファイル (Python & JS) で構文エラー 0 件 (正常){RESET}")
 
     # Step 2: Privacy & Zero-Trust Check
     print(f"\n{BOLD}[2/3] 研究知財・プライバシー・ゼロトラスト監査...{RESET}")
