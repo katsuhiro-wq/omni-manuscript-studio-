@@ -304,8 +304,14 @@ async function loadReferences() {
   }
 }
 
+// Alias for backwards compatibility
+function renderManuscript() {
+  return renderManuscriptEditor();
+}
+
 // Rendering Manuscript Editor
 function renderManuscriptEditor() {
+
   if (!manuscriptData) return;
   const container = document.getElementById("manuscriptCardsContainer");
   container.innerHTML = "";
@@ -2780,7 +2786,7 @@ async function executeDocumentImport() {
         currentCodeFilename = "custom_script.py";
       }
       lastCodeInspectResult = null;
-      renderManuscript();
+      renderManuscriptEditor();
       renderInspectorContent();
       await runCitationAudit();
     }
@@ -3074,7 +3080,7 @@ async function loadProjectFromGoogleDrive(fileId, filename) {
 
     manuscriptData = data.manuscript;
     referencesList = data.references || [];
-    renderManuscript();
+    renderManuscriptEditor();
     renderInspectorContent();
     await runCitationAudit();
 
