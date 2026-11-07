@@ -350,6 +350,10 @@ function renderManuscriptEditor() {
     card.className = "manuscript-card";
     card.id = `card-${sec.id}`;
 
+    const enText = sec.text || sec.content_en || "";
+    const jaText = sec.text_ja || sec.content_ja || "";
+    const headingText = sec.heading || sec.title_en || sec.id;
+
     let bodyHtml = "";
     if (currentViewMode === "preview") {
       bodyHtml = `
@@ -358,13 +362,13 @@ function renderManuscriptEditor() {
             <span style="font-size:11px; font-weight:700; color:#1a73e8; text-transform:uppercase;">🇺🇸 English Rendered View</span>
           </div>
           <div style="font-size:13.5px; color:#202124; line-height:1.7;">
-            ${formatMarkdownToHtml(sec.text || '')}
+            ${formatMarkdownToHtml(enText)}
           </div>
-          ${sec.text_ja ? `
+          ${jaText ? `
             <div style="margin-top:18px; padding-top:14px; border-top:1px dashed #dadce0;">
               <span style="font-size:11px; font-weight:700; color:#137333; text-transform:uppercase;">🇯🇵 日本語対訳 レンダリング</span>
               <div style="font-size:13.5px; color:#202124; line-height:1.7; margin-top:6px;">
-                ${formatMarkdownToHtml(sec.text_ja || '')}
+                ${formatMarkdownToHtml(jaText)}
               </div>
             </div>
           ` : ''}
@@ -375,11 +379,11 @@ function renderManuscriptEditor() {
         <div class="bilingual-grid">
           <div class="lang-column">
             <label class="lang-label">🇺🇸 英文 (English Text)</label>
-            <textarea class="manuscript-textarea en-text" id="textarea-en-${sec.id}" oninput="markUnsaved()">${escapeHtml(sec.text || '')}</textarea>
+            <textarea class="manuscript-textarea en-text" id="textarea-en-${sec.id}" oninput="markUnsaved()">${escapeHtml(enText)}</textarea>
           </div>
           <div class="lang-column">
             <label class="lang-label">🇯🇵 和文 (Japanese Text)</label>
-            <textarea class="manuscript-textarea ja-text" id="textarea-ja-${sec.id}" oninput="markUnsaved()">${escapeHtml(sec.text_ja || '')}</textarea>
+            <textarea class="manuscript-textarea ja-text" id="textarea-ja-${sec.id}" oninput="markUnsaved()">${escapeHtml(jaText)}</textarea>
           </div>
         </div>
       `;
@@ -387,14 +391,14 @@ function renderManuscriptEditor() {
       bodyHtml = `
         <div class="lang-column">
           <label class="lang-label">🇯🇵 和文原稿 (Japanese Text)</label>
-          <textarea class="manuscript-textarea ja-text" id="textarea-ja-${sec.id}" oninput="markUnsaved()">${escapeHtml(sec.text_ja || '')}</textarea>
+          <textarea class="manuscript-textarea ja-text" id="textarea-ja-${sec.id}" oninput="markUnsaved()">${escapeHtml(jaText)}</textarea>
         </div>
       `;
     } else {
       bodyHtml = `
         <div class="lang-column">
           <label class="lang-label">🇺🇸 英文原稿 (English Text)</label>
-          <textarea class="manuscript-textarea en-text" id="textarea-en-${sec.id}" oninput="markUnsaved()">${escapeHtml(sec.text || '')}</textarea>
+          <textarea class="manuscript-textarea en-text" id="textarea-en-${sec.id}" oninput="markUnsaved()">${escapeHtml(enText)}</textarea>
         </div>
       `;
     }
@@ -402,7 +406,7 @@ function renderManuscriptEditor() {
     card.innerHTML = `
       <div class="manuscript-card-header">
         <div class="section-title">
-          <span>📄</span> ${escapeHtml(sec.heading)}
+          <span>📄</span> ${escapeHtml(headingText)}
         </div>
         <div class="section-tools">
           <button class="btn btn-outline btn-sm" onclick="openProofreadingStudio('${sec.id}')" title="このセクションを学術トーン・語彙・差分比較で添削" style="border-color:#1a73e8; color:#1a73e8; font-weight:700; background:#e8f0fe;">✨ 学術添削</button>
@@ -438,9 +442,15 @@ async function saveCurrentManuscript() {
 
   manuscriptData.sections.forEach(sec => {
     const taEn = document.getElementById(`textarea-en-${sec.id}`);
-    if (taEn) sec.text = taEn.value;
+    if (taEn) {
+      sec.text = taEn.value;
+      sec.content_en = taEn.value;
+    }
     const taJa = document.getElementById(`textarea-ja-${sec.id}`);
-    if (taJa) sec.text_ja = taJa.value;
+    if (taJa) {
+      sec.text_ja = taJa.value;
+      sec.content_ja = taJa.value;
+    }
   });
 
   try {

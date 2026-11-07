@@ -47,6 +47,44 @@ class ImportService:
         }
 
     @staticmethod
+    def _build_section_dict(sec_id: str, title: str, raw_content: str, title_ja: str = "") -> Dict[str, Any]:
+        """Separates embedded Japanese text, and creates fully populated section dict matching all standard schemas."""
+        en_parts = []
+        ja_parts = []
+        in_ja_block = False
+
+        for line in raw_content.splitlines():
+            stripped = line.strip()
+            # Detect section-level Japanese divider like 【和文抄録】, 【和文導入】, 【和文方法】
+            if re.search(r"^[【\[](?:和文|日本語|抄録|要約|導入|方法|結果|考察)", stripped):
+                in_ja_block = True
+                clean_line = re.sub(r"^[【\[](?:和文|日本語)[^】\]]*[】\]]\s*", "", stripped)
+                if clean_line:
+                    ja_parts.append(clean_line)
+                continue
+
+            if in_ja_block:
+                ja_parts.append(line)
+            else:
+                en_parts.append(line)
+
+        text_en = "\n".join(en_parts).strip()
+        text_ja = "\n".join(ja_parts).strip()
+        guessed_ja = title_ja or ImportService._guess_ja_title(sec_id, title)
+
+        return {
+            "id": sec_id,
+            "heading": title,
+            "heading_ja": guessed_ja,
+            "title_en": title,
+            "title_ja": guessed_ja,
+            "text": text_en,
+            "text_ja": text_ja,
+            "content_en": text_en,
+            "content_ja": text_ja
+        }
+
+    @staticmethod
     def parse_markdown(content_bytes: bytes) -> Dict[str, Any]:
         """Parses a Markdown (.md) or Plain Text (.txt) file into structured sections."""
         text = content_bytes.decode("utf-8", errors="replace")
@@ -57,19 +95,25 @@ class ImportService:
         sections = []
         references_text_list = []
 
-        current_sec_title = "Introduction"
-        current_sec_id = "introduction"
+        current_sec_title = ""
+        current_sec_id = ""
         current_lines = []
         
-        # Check if first non-empty line is a title (# Title)
+        # Check title and Japanese subtitle (# Title / ## Subtitle)
         first_line_idx = 0
         for i, line in enumerate(lines):
             stripped = line.strip()
             if stripped:
-                if stripped.startswith("# "):
+                if stripped.startswith("# ") and title_en == "Untitled Manuscript":
                     title_en = stripped.lstrip("# ").strip()
                     first_line_idx = i + 1
-                break
+                    # Check next line for ## Japanese title
+                    if i + 1 < len(lines):
+                        next_line = lines[i + 1].strip()
+                        if next_line.startswith("## "):
+                            title_ja = next_line.lstrip("## ").strip()
+                            first_line_idx = i + 2
+                    break
 
         in_references = False
 
@@ -84,30 +128,21 @@ class ImportService:
                 if re.match(r"^(references|bibliography|文献|参考文献)\b", heading_title, re.IGNORECASE):
                     in_references = True
                     # flush previous section
-                    if current_lines:
-                        sections.append({
-                            "id": current_sec_id,
-                            "title_en": current_sec_title,
-                            "title_ja": ImportService._guess_ja_title(current_sec_id, current_sec_title),
-                            "content_en": "\n".join(current_lines).strip(),
-                            "content_ja": ""
-                        })
+                    if current_lines and any(l.strip() for l in current_lines) and current_sec_id:
+                        sections.append(ImportService._build_section_dict(
+                            current_sec_id, current_sec_title, "\n".join(current_lines)
+                        ))
                         current_lines = []
                     continue
 
                 if in_references:
-                    # Additional heading after references
                     in_references = False
 
                 # Flush current section
-                if current_lines:
-                    sections.append({
-                        "id": current_sec_id,
-                        "title_en": current_sec_title,
-                        "title_ja": ImportService._guess_ja_title(current_sec_id, current_sec_title),
-                        "content_en": "\n".join(current_lines).strip(),
-                        "content_ja": ""
-                    })
+                if current_lines and any(l.strip() for l in current_lines) and current_sec_id:
+                    sections.append(ImportService._build_section_dict(
+                        current_sec_id, current_sec_title, "\n".join(current_lines)
+                    ))
                     current_lines = []
 
                 # Determine section ID from heading
@@ -118,27 +153,22 @@ class ImportService:
                     if stripped:
                         references_text_list.append(stripped)
                 else:
+                    if not current_sec_id and stripped:
+                        current_sec_id = "introduction"
+                        current_sec_title = "Introduction"
                     current_lines.append(line)
 
         # Flush final section
-        if current_lines and not in_references:
-            sections.append({
-                "id": current_sec_id,
-                "title_en": current_sec_title,
-                "title_ja": ImportService._guess_ja_title(current_sec_id, current_sec_title),
-                "content_en": "\n".join(current_lines).strip(),
-                "content_ja": ""
-            })
+        if current_lines and any(l.strip() for l in current_lines) and current_sec_id:
+            sections.append(ImportService._build_section_dict(
+                current_sec_id, current_sec_title, "\n".join(current_lines)
+            ))
 
         if not sections:
             # Fallback if no headings
-            sections.append({
-                "id": "introduction",
-                "title_en": "Main Manuscript",
-                "title_ja": "原稿本文",
-                "content_en": text.strip(),
-                "content_ja": ""
-            })
+            sections.append(ImportService._build_section_dict(
+                "introduction", "Main Manuscript", text
+            ))
 
         parsed_refs = ImportService._parse_raw_references(references_text_list)
 
@@ -191,26 +221,18 @@ class ImportService:
             if matched_id == "references":
                 in_references = True
                 if current_paragraphs and current_sec_id:
-                    sections.append({
-                        "id": current_sec_id,
-                        "title_en": current_sec_title,
-                        "title_ja": ImportService._guess_ja_title(current_sec_id, current_sec_title),
-                        "content_en": "\n\n".join(current_paragraphs).strip(),
-                        "content_ja": ""
-                    })
+                    sections.append(ImportService._build_section_dict(
+                        current_sec_id, current_sec_title, "\n\n".join(current_paragraphs)
+                    ))
                     current_paragraphs = []
                 continue
 
             if matched_id:
                 in_references = False
                 if current_paragraphs and current_sec_id:
-                    sections.append({
-                        "id": current_sec_id,
-                        "title_en": current_sec_title,
-                        "title_ja": ImportService._guess_ja_title(current_sec_id, current_sec_title),
-                        "content_en": "\n\n".join(current_paragraphs).strip(),
-                        "content_ja": ""
-                    })
+                    sections.append(ImportService._build_section_dict(
+                        current_sec_id, current_sec_title, "\n\n".join(current_paragraphs)
+                    ))
                     current_paragraphs = []
 
                 current_sec_id = matched_id
@@ -227,22 +249,14 @@ class ImportService:
 
         # Flush final section
         if current_paragraphs and current_sec_id:
-            sections.append({
-                "id": current_sec_id,
-                "title_en": current_sec_title,
-                "title_ja": ImportService._guess_ja_title(current_sec_id, current_sec_title),
-                "content_en": "\n\n".join(current_paragraphs).strip(),
-                "content_ja": ""
-            })
+            sections.append(ImportService._build_section_dict(
+                current_sec_id, current_sec_title, "\n\n".join(current_paragraphs)
+            ))
 
         if not sections:
-            sections.append({
-                "id": "introduction",
-                "title_en": "Main Text",
-                "title_ja": "本文",
-                "content_en": "\n\n".join([p.text.strip() for p in doc.paragraphs if p.text.strip()]),
-                "content_ja": ""
-            })
+            sections.append(ImportService._build_section_dict(
+                "introduction", "Main Text", "\n\n".join([p.text.strip() for p in doc.paragraphs if p.text.strip()])
+            ))
 
         parsed_refs = ImportService._parse_raw_references(references_text_list)
 
