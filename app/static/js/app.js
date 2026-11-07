@@ -2709,17 +2709,19 @@ async function handleSelectedImportFile(file) {
 async function executeDocumentImport() {
   if (!selectedImportFile) return;
 
+  const targetFile = selectedImportFile;
+  const fileName = targetFile.name || "インポートファイル";
   const btnExec = document.getElementById("btnExecuteImport");
   const applyImmediately = document.getElementById("chkImportApplyImmediately").checked;
   btnExec.disabled = true;
   btnExec.innerHTML = `<span class="spinner"></span> 適用中...`;
 
   // Code File Handler (.py, .ipynb)
-  if (selectedImportFile.name.endsWith(".py") || selectedImportFile.name.endsWith(".ipynb")) {
+  if (fileName.endsWith(".py") || fileName.endsWith(".ipynb")) {
     const reader = new FileReader();
     reader.onload = async (e) => {
       let codeText = e.target.result;
-      if (selectedImportFile.name.endsWith(".ipynb")) {
+      if (fileName.endsWith(".ipynb")) {
         try {
           const nb = JSON.parse(codeText);
           const pyLines = [];
@@ -2733,36 +2735,36 @@ async function executeDocumentImport() {
           console.warn("Jupyter parse error:", err);
         }
       }
-      currentCodeFilename = selectedImportFile.name;
+      currentCodeFilename = fileName;
       currentCodeContent = codeText;
       closeImportModal();
       switchInspectorTab("code_inspector");
       await executeCodeInspection();
-      alert(`🎉「${selectedImportFile.name}」をコード監査スタジオへ読み込み、再現性・構文診断を実行しました！`);
+      alert(`🎉「${fileName}」をコード監査スタジオへ読み込み、再現性・構文診断を実行しました！`);
     };
-    reader.readAsText(selectedImportFile);
+    reader.readAsText(targetFile);
     return;
   }
 
   // Tabular Data Handler (.csv, .tsv)
-  if (selectedImportFile.name.endsWith(".csv") || selectedImportFile.name.endsWith(".tsv")) {
+  if (fileName.endsWith(".csv") || fileName.endsWith(".tsv")) {
     const reader = new FileReader();
     reader.onload = async (e) => {
       const csvContent = e.target.result;
       currentTableCsv = csvContent;
-      currentTableCaption = `Table 1. ${selectedImportFile.name.replace(/\.[^/.]+$/, "")}`;
+      currentTableCaption = `Table 1. ${fileName.replace(/\.[^/.]+$/, "")}`;
       closeImportModal();
       switchInspectorTab("tables");
       await executeTableProcessing();
-      alert(`🎉「${selectedImportFile.name}」を表データスタジオへ読み込み、学術三本線テーブルへ変換しました！`);
+      alert(`🎉「${fileName}」を表データスタジオへ読み込み、学術三本線テーブルへ変換しました！`);
     };
-    reader.readAsText(selectedImportFile);
+    reader.readAsText(targetFile);
     return;
   }
 
   try {
     const formData = new FormData();
-    formData.append("file", selectedImportFile);
+    formData.append("file", targetFile);
     formData.append("apply", applyImmediately ? "true" : "false");
 
     const res = await fetch("/api/manuscript/import", {
@@ -2792,7 +2794,7 @@ async function executeDocumentImport() {
     }
 
     closeImportModal();
-    alert(`🎉 ${selectedImportFile.name} の読み込みが完了しました！\n\nセクション: ${data.manuscript.sections.length}件\n文献: ${(data.references || []).length}件`);
+    alert(`🎉 ${fileName} の読み込みが完了しました！\n\nセクション: ${data.manuscript.sections.length}件\n文献: ${(data.references || []).length}件`);
 
   } catch (err) {
     alert(`❌ インポート失敗: ${err.message}`);
