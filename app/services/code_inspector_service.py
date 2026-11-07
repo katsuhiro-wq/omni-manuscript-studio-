@@ -128,8 +128,9 @@ class CodeInspectorService:
         findings = []
         
         # Audit: Random Seed & Reproducibility
-        has_seed = bool(re.search(r'\b(random_state\s*=\s*\d+|np\.random\.seed\(\d+\)|torch\.manual_seed\(\d+\)|random\.seed\(\d+\))\b', code_text))
+        has_seed = bool(re.search(r'\b(random_state\s*=\s*(?:\d+|[A-Z_]+)|np\.random\.seed\((?:\d+|[A-Z_]+)\)|torch\.manual_seed\((?:\d+|[A-Z_]+)\)|random\.seed\((?:\d+|[A-Z_]+)\))\b', code_text))
         has_none_seed = bool(re.search(r'\b(random_state\s*=\s*None|RANDOM_SEED\s*=\s*None)\b', code_text))
+
         
         if has_none_seed or (not has_seed and re.search(r'\b(KFold|train_test_split|RandomForest|LogisticRegression|KMeans)\b', code_text)):
             findings.append({
