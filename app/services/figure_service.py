@@ -8,10 +8,10 @@ import urllib.error
 from pathlib import Path
 from typing import Dict, Any, List
 import config
+from app.services.project_storage import ProjectStorage
 
 UPLOADS_DIR = config.STORAGE_DIR / "uploads"
 UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
-FIGURES_METADATA_FILE = config.STORAGE_DIR / "active_figures.json"
 
 DEFAULT_FIGURES = {
     "medical": [],
@@ -22,21 +22,12 @@ DEFAULT_FIGURES = {
 class FigureService:
     @classmethod
     def get_figures(cls, domain_id: str = "medical") -> List[Dict[str, Any]]:
-        """Returns figures list for active session (starts empty for strict IP privacy)."""
-        if FIGURES_METADATA_FILE.exists():
-            try:
-                with open(FIGURES_METADATA_FILE, "r", encoding="utf-8") as f:
-                    figs = json.load(f)
-                    if isinstance(figs, list):
-                        return figs
-            except Exception:
-                pass
-        return []
+        """Returns figures list for the specific project (starts empty for strict IP privacy)."""
+        return ProjectStorage.get_figures(domain_id)
 
     @classmethod
-    def save_figures(cls, figures: List[Dict[str, Any]]):
-        with open(FIGURES_METADATA_FILE, "w", encoding="utf-8") as f:
-            json.dump(figures, f, ensure_ascii=False, indent=2)
+    def save_figures(cls, figures: List[Dict[str, Any]], domain_id: str = "medical"):
+        ProjectStorage.save_figures(figures, domain_id)
 
     @classmethod
     def add_figure(cls, domain_id: str, figure_data: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -45,7 +36,7 @@ class FigureService:
         figure_data["id"] = f"fig_{next_num}_{int(os.times().elapsed)}"
         figure_data["number"] = f"Figure {next_num}"
         figs.append(figure_data)
-        cls.save_figures(figs)
+        cls.save_figures(figs, domain_id)
         return figs
 
     @classmethod
@@ -55,13 +46,18 @@ class FigureService:
         target = next((f for f in figs if f["id"] == figure_id), None)
         
         if target:
-            # Delete file if exists
             filename = target.get("filename", "")
             if filename:
-                filepath = UPLOADS_DIR / filename
+                up_dir = ProjectStorage.get_uploads_dir(domain_id)
+                filepath = up_dir / filename
                 if filepath.exists():
                     try:
                         filepath.unlink()
+                    except Exception:
+                        pass
+                if (UPLOADS_DIR / filename).exists():
+                    try:
+                        (UPLOADS_DIR / filename).unlink()
                     except Exception:
                         pass
             
@@ -72,7 +68,7 @@ class FigureService:
             for idx, fig in enumerate(figs, 1):
                 fig["number"] = f"Figure {idx}"
                 
-            cls.save_figures(figs)
+            cls.save_figures(figs, domain_id)
             
         return figs
 
@@ -80,16 +76,22 @@ class FigureService:
     def clear_all_figures(cls, domain_id: str = "medical") -> List[Dict[str, Any]]:
         """Deletes all uploaded figure files from disk and empties the list."""
         figs = cls.get_figures(domain_id)
+        up_dir = ProjectStorage.get_uploads_dir(domain_id)
         for fig in figs:
             filename = fig.get("filename", "")
             if filename:
-                filepath = UPLOADS_DIR / filename
+                filepath = up_dir / filename
                 if filepath.exists():
                     try:
                         filepath.unlink()
                     except Exception:
                         pass
-        cls.save_figures([])
+                if (UPLOADS_DIR / filename).exists():
+                    try:
+                        (UPLOADS_DIR / filename).unlink()
+                    except Exception:
+                        pass
+        cls.save_figures([], domain_id)
         return []
 
     @classmethod

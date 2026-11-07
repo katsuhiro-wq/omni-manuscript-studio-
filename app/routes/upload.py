@@ -6,6 +6,7 @@ from pathlib import Path
 from flask import Blueprint, jsonify, request, send_from_directory
 import config
 from app.services.figure_service import FigureService, UPLOADS_DIR
+from app.services.project_storage import ProjectStorage
 from app.services.gemini_service import GeminiService
 from app.services.bibtex_parser import BibTeXParser
 from app.routes.manuscript import get_current_manuscript, get_current_references, REFERENCES_FILE, get_current_domain_id
@@ -19,9 +20,17 @@ def allowed_file(filename: str) -> bool:
 
 @upload_bp.route("/uploads/<path:filename>")
 def serve_upload(filename: str):
-    """Serves uploaded figure images."""
+    """Serves uploaded figure images from active project or shared uploads."""
+    domain_id = get_current_domain_id()
+    project_up_dir = ProjectStorage.get_uploads_dir(domain_id)
+    if (project_up_dir / filename).exists():
+        return send_from_directory(str(project_up_dir), filename)
     if (UPLOADS_DIR / filename).exists():
         return send_from_directory(str(UPLOADS_DIR), filename)
+    # Check all projects
+    for p in (config.STORAGE_DIR / "projects").iterdir():
+        if p.is_dir() and (p / "uploads" / filename).exists():
+            return send_from_directory(str(p / "uploads"), filename)
     return jsonify({"error": "File not found"}), 404
 
 @upload_bp.route("/api/figures", methods=["GET"])
@@ -78,12 +87,18 @@ def upload_figure():
         return jsonify({"error": "Invalid file extension. Allowed: PNG, JPG, JPEG, WEBP"}), 400
 
     filename = f"upload_{int(os.times().elapsed)}_{file.filename.replace(' ', '_')}"
-    save_path = UPLOADS_DIR / filename
+    domain_id = get_current_domain_id()
+    project_up_dir = ProjectStorage.get_uploads_dir(domain_id)
+    save_path = project_up_dir / filename
     file.save(str(save_path))
+    # Also copy to shared uploads for compatibility
+    try:
+        shutil.copy(str(save_path), str(UPLOADS_DIR / filename))
+    except Exception:
+        pass
 
     title = request.form.get("title", file.filename)
     caption = request.form.get("caption", "新規アップロードされた図表")
-    domain_id = get_current_domain_id()
 
     fig_data = {
         "filename": filename,

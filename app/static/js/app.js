@@ -151,41 +151,23 @@ function toggleExportMenu() {
 
 // Domain Switching
 function syncDomainBannerWithActiveManuscript() {
-  if (!manuscriptData) return;
   const titleElem = document.getElementById("currentDomainTitle");
   const selectElem = document.getElementById("domainSelect");
   if (!titleElem || !selectElem) return;
 
-  const isCustom = manuscriptData.is_custom_import || 
-                   Boolean(manuscriptData.source_filename) || 
-                   (manuscriptData.title && (manuscriptData.title.includes("Coronary Artery Stenosis") || !manuscriptData.title.includes("Acoustic Surveillance")));
+  const titleMap = {
+    medical: "現在: 🩺 医療・臨床AI（シャント音響解析＆狭窄予測）",
+    ai_ml: "現在: 🤖 AI・機械学習（DocVQAベンチマーク照合）",
+    legal: "現在: ⚖️ 法務・特許（フェアユース判例準備書面）"
+  };
 
-  if (isCustom) {
-    const filename = manuscriptData.source_filename || "heart_disease_manuscript.md";
-    titleElem.innerHTML = `現在: 📄 外部インポート原稿（<strong>${escapeHtml(filename)}</strong>）`;
-    
-    let customOpt = selectElem.querySelector("option[value='custom']");
-    if (!customOpt) {
-      customOpt = document.createElement("option");
-      customOpt.value = "custom";
-      selectElem.insertBefore(customOpt, selectElem.firstChild);
-    }
-    customOpt.textContent = `📄 ${filename}（インポート原稿）`;
-    customOpt.selected = true;
-  } else {
-    const customOpt = selectElem.querySelector("option[value='custom']");
-    if (customOpt) customOpt.remove();
-
-    const titleMap = {
-      medical: "現在: 🩺 医療・臨床AI（シャント音響解析＆狭窄予測）",
-      ai_ml: "現在: 🤖 AI・機械学習（DocVQAベンチマーク照合）",
-      legal: "現在: ⚖️ 法務・特許（フェアユース判例準備書面）"
-    };
-    if (titleMap[currentDomainId]) {
-      titleElem.innerText = titleMap[currentDomainId];
-      selectElem.value = currentDomainId;
-    }
+  if (currentDomainId === "custom") {
+    const customName = (manuscriptData && (manuscriptData.source_filename || manuscriptData.title)) || "heart_disease_manuscript.md";
+    titleElem.innerHTML = `現在: 📄 外部インポート原稿（<strong>${escapeHtml(customName)}</strong>）`;
+  } else if (titleMap[currentDomainId]) {
+    titleElem.innerText = titleMap[currentDomainId];
   }
+  selectElem.value = currentDomainId;
 }
 
 async function loadDomains() {
@@ -215,21 +197,6 @@ async function onDomainChange(domainId) {
   statusBadge.className = "badge badge-info";
   statusBadge.innerHTML = `<span class="spinner"></span> 分野切替中...`;
 
-  const titleMap = {
-    medical: "現在: 🩺 医療・臨床AI（シャント音響解析＆狭窄予測）",
-    ai_ml: "現在: 🤖 AI・機械学習（DocVQAベンチマーク照合）",
-    legal: "現在: ⚖️ 法務・特許（フェアユース判例準備書面）"
-  };
-  const titleElem = document.getElementById("currentDomainTitle");
-  if (titleElem) {
-    if (domainId === "custom") {
-      const customName = (manuscriptData && manuscriptData.source_filename) || "heart_disease_manuscript.md";
-      titleElem.innerHTML = `現在: 📄 外部インポート原稿（<strong>${escapeHtml(customName)}</strong>）`;
-    } else if (titleMap[domainId]) {
-      titleElem.innerText = titleMap[domainId];
-    }
-  }
-
   try {
     const res = await fetch("/api/domain/switch", {
       method: "POST",
@@ -241,7 +208,7 @@ async function onDomainChange(domainId) {
     manuscriptData = data.manuscript;
     referencesList = data.references;
 
-    // Reset code inspector to match new domain
+    // Reset inspectors to match new domain
     currentCodeContent = "";
     currentCodeFilename = "";
     lastCodeInspectResult = null;
@@ -252,7 +219,12 @@ async function onDomainChange(domainId) {
     renderManuscriptEditor();
     renderInspectorContent();
     await runCitationAudit();
+    await loadFigures();
     syncDomainBannerWithActiveManuscript();
+
+    statusBadge.className = "badge badge-success";
+    statusBadge.innerHTML = `✓ ${data.domain.name} に切替完了`;
+    setTimeout(() => updateAuditStatusBadge(), 2500);
   } catch (err) {
     alert("分野切り替えに失敗しました: " + err.message);
   }
