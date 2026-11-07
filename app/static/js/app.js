@@ -219,7 +219,6 @@ async function onDomainChange(domainId) {
     renderManuscriptEditor();
     renderInspectorContent();
     await runCitationAudit();
-    await loadFigures();
     syncDomainBannerWithActiveManuscript();
 
     statusBadge.className = "badge badge-success";
