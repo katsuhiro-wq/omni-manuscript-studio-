@@ -201,6 +201,14 @@ async function onDomainChange(domainId) {
     renderManuscriptEditor();
     renderInspectorContent();
     await runCitationAudit();
+
+    // If switching back to built-in presets, remove custom option if present
+    const selectElem = document.getElementById("domainSelect");
+    if (selectElem) {
+      const customOpt = selectElem.querySelector("option[value='custom']");
+      if (customOpt) customOpt.remove();
+      selectElem.value = domainId;
+    }
   } catch (err) {
     alert("分野切り替えに失敗しました: " + err.message);
   }
@@ -2791,6 +2799,23 @@ async function executeDocumentImport() {
       renderManuscriptEditor();
       renderInspectorContent();
       await runCitationAudit();
+
+      // Update Domain Banner to clearly indicate custom imported file
+      const titleElem = document.getElementById("currentDomainTitle");
+      if (titleElem) {
+        titleElem.innerHTML = `現在: 📄 外部インポート原稿（<strong>${escapeHtml(fileName)}</strong>）`;
+      }
+      const selectElem = document.getElementById("domainSelect");
+      if (selectElem) {
+        let customOpt = selectElem.querySelector("option[value='custom']");
+        if (!customOpt) {
+          customOpt = document.createElement("option");
+          customOpt.value = "custom";
+          selectElem.insertBefore(customOpt, selectElem.firstChild);
+        }
+        customOpt.textContent = `📄 ${fileName}（インポート原稿）`;
+        customOpt.selected = true;
+      }
     }
 
     closeImportModal();
@@ -3085,6 +3110,14 @@ async function loadProjectFromGoogleDrive(fileId, filename) {
     renderManuscriptEditor();
     renderInspectorContent();
     await runCitationAudit();
+
+    // If switching back to built-in presets, remove custom option if present
+    const selectElem = document.getElementById("domainSelect");
+    if (selectElem) {
+      const customOpt = selectElem.querySelector("option[value='custom']");
+      if (customOpt) customOpt.remove();
+      selectElem.value = domainId;
+    }
 
     closeGoogleDriveModal();
     alert(`🎉 Google Drive より「${filename}」を正常に復元・展開しました！`);
