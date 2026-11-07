@@ -194,9 +194,17 @@ async function loadDomains() {
     const data = await res.json();
     currentDomainId = data.current_domain || "medical";
     const select = document.getElementById("domainSelect");
-    if (select) {
+    if (select && Array.isArray(data.domains)) {
+      select.innerHTML = "";
+      data.domains.forEach(d => {
+        const opt = document.createElement("option");
+        opt.value = d.id;
+        opt.textContent = d.name;
+        select.appendChild(opt);
+      });
       select.value = currentDomainId;
     }
+    syncDomainBannerWithActiveManuscript();
   } catch (err) {
     console.error("分野リストの取得失敗:", err);
   }
@@ -213,8 +221,13 @@ async function onDomainChange(domainId) {
     legal: "現在: ⚖️ 法務・特許（フェアユース判例準備書面）"
   };
   const titleElem = document.getElementById("currentDomainTitle");
-  if (titleElem && titleMap[domainId]) {
-    titleElem.innerText = titleMap[domainId];
+  if (titleElem) {
+    if (domainId === "custom") {
+      const customName = (manuscriptData && manuscriptData.source_filename) || "heart_disease_manuscript.md";
+      titleElem.innerHTML = `現在: 📄 外部インポート原稿（<strong>${escapeHtml(customName)}</strong>）`;
+    } else if (titleMap[domainId]) {
+      titleElem.innerText = titleMap[domainId];
+    }
   }
 
   try {
@@ -239,14 +252,11 @@ async function onDomainChange(domainId) {
     renderManuscriptEditor();
     renderInspectorContent();
     await runCitationAudit();
-
-    // If switching back to built-in presets, remove custom option if present
-    const selectElem = document.getElementById("domainSelect");
-    if (selectElem) {
-      const customOpt = selectElem.querySelector("option[value='custom']");
-      if (customOpt) customOpt.remove();
-      selectElem.value = domainId;
-    }
+    syncDomainBannerWithActiveManuscript();
+  } catch (err) {
+    alert("分野切り替えに失敗しました: " + err.message);
+  }
+}
   } catch (err) {
     alert("分野切り替えに失敗しました: " + err.message);
   }
@@ -2837,23 +2847,7 @@ async function executeDocumentImport() {
       renderManuscriptEditor();
       renderInspectorContent();
       await runCitationAudit();
-
-      // Update Domain Banner to clearly indicate custom imported file
-      const titleElem = document.getElementById("currentDomainTitle");
-      if (titleElem) {
-        titleElem.innerHTML = `現在: 📄 外部インポート原稿（<strong>${escapeHtml(fileName)}</strong>）`;
-      }
-      const selectElem = document.getElementById("domainSelect");
-      if (selectElem) {
-        let customOpt = selectElem.querySelector("option[value='custom']");
-        if (!customOpt) {
-          customOpt = document.createElement("option");
-          customOpt.value = "custom";
-          selectElem.insertBefore(customOpt, selectElem.firstChild);
-        }
-        customOpt.textContent = `📄 ${fileName}（インポート原稿）`;
-        customOpt.selected = true;
-      }
+      await loadDomains();
     }
 
     closeImportModal();

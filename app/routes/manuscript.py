@@ -12,6 +12,9 @@ DOMAINS_DIR = config.DATA_DIR / "domains"
 ACTIVE_DOMAIN_FILE = config.STORAGE_DIR / "active_domain.txt"
 MANUSCRIPT_FILE = config.STORAGE_DIR / "active_manuscript.json"
 REFERENCES_FILE = config.STORAGE_DIR / "active_references.json"
+CUSTOM_MANUSCRIPT_FILE = config.STORAGE_DIR / "custom_manuscript.json"
+CUSTOM_REFERENCES_FILE = config.STORAGE_DIR / "custom_references.json"
+CUSTOM_META_FILE = config.STORAGE_DIR / "custom_meta.json"
 
 AVAILABLE_DOMAINS = [
     {
@@ -34,29 +37,58 @@ AVAILABLE_DOMAINS = [
     }
 ]
 
+def get_all_domains():
+    """Returns available domains including any user-imported custom manuscript."""
+    domains = list(AVAILABLE_DOMAINS)
+    if CUSTOM_MANUSCRIPT_FILE.exists():
+        custom_name = "heart_disease_manuscript.md"
+        if CUSTOM_META_FILE.exists():
+            try:
+                with open(CUSTOM_META_FILE, "r", encoding="utf-8") as f:
+                    meta = json.load(f)
+                    custom_name = meta.get("filename", custom_name)
+            except Exception:
+                pass
+        domains.insert(0, {
+            "id": "custom",
+            "name": f"📄 {custom_name}（インポート原稿）",
+            "subtitle": "外部インポートされたカスタム論文原稿",
+            "description": "ユーザーが読み込んだ作業中論文原稿。他のプリセットと自由に行き来可能。",
+            "is_custom": True
+        })
+    return domains
+
 def get_current_domain_id():
+    all_domains = get_all_domains()
     if ACTIVE_DOMAIN_FILE.exists():
         try:
             with open(ACTIVE_DOMAIN_FILE, "r", encoding="utf-8") as f:
                 d = f.read().strip()
-                if any(x["id"] == d for x in AVAILABLE_DOMAINS):
+                if any(x["id"] == d for x in all_domains):
                     return d
         except Exception:
             pass
-    return "medical"
+    return all_domains[0]["id"] if all_domains else "medical"
 
 def set_current_domain_id(domain_id: str):
     with open(ACTIVE_DOMAIN_FILE, "w", encoding="utf-8") as f:
         f.write(domain_id)
 
 def get_current_manuscript():
+    domain_id = get_current_domain_id()
+    if domain_id == "custom" and CUSTOM_MANUSCRIPT_FILE.exists():
+        try:
+            with open(CUSTOM_MANUSCRIPT_FILE, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            pass
+
     if MANUSCRIPT_FILE.exists():
         try:
             with open(MANUSCRIPT_FILE, "r", encoding="utf-8") as f:
                 return json.load(f)
         except Exception:
             pass
-    domain_id = get_current_domain_id()
     domain_file = DOMAINS_DIR / domain_id / "manuscript.json"
     if domain_file.exists():
         with open(domain_file, "r", encoding="utf-8") as f:
@@ -65,13 +97,20 @@ def get_current_manuscript():
         return json.load(f)
 
 def get_current_references():
+    domain_id = get_current_domain_id()
+    if domain_id == "custom" and CUSTOM_REFERENCES_FILE.exists():
+        try:
+            with open(CUSTOM_REFERENCES_FILE, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            pass
+
     if REFERENCES_FILE.exists():
         try:
             with open(REFERENCES_FILE, "r", encoding="utf-8") as f:
                 return json.load(f)
         except Exception:
             pass
-    domain_id = get_current_domain_id()
     domain_file = DOMAINS_DIR / domain_id / "references.json"
     if domain_file.exists():
         with open(domain_file, "r", encoding="utf-8") as f:
@@ -81,28 +120,36 @@ def get_current_references():
 
 @manuscript_bp.route("/api/domains", methods=["GET"])
 def list_domains():
+    all_domains = get_all_domains()
     current_id = get_current_domain_id()
     return jsonify({
         "current_domain": current_id,
-        "domains": AVAILABLE_DOMAINS
+        "domains": all_domains
     })
 
 @manuscript_bp.route("/api/domain/switch", methods=["POST"])
 def switch_domain():
     payload = request.get_json() or {}
     domain_id = payload.get("domain_id", "medical")
-    target_meta = next((d for d in AVAILABLE_DOMAINS if d["id"] == domain_id), None)
+    all_domains = get_all_domains()
+    target_meta = next((d for d in all_domains if d["id"] == domain_id), None)
     if not target_meta:
         return jsonify({"error": f"Unknown domain: {domain_id}"}), 400
         
     set_current_domain_id(domain_id)
     
-    # Copy fresh domain files into active storage
-    domain_dir = DOMAINS_DIR / domain_id
-    if (domain_dir / "manuscript.json").exists():
-        shutil.copy(domain_dir / "manuscript.json", MANUSCRIPT_FILE)
-    if (domain_dir / "references.json").exists():
-        shutil.copy(domain_dir / "references.json", REFERENCES_FILE)
+    if domain_id == "custom":
+        if CUSTOM_MANUSCRIPT_FILE.exists():
+            shutil.copy(CUSTOM_MANUSCRIPT_FILE, MANUSCRIPT_FILE)
+        if CUSTOM_REFERENCES_FILE.exists():
+            shutil.copy(CUSTOM_REFERENCES_FILE, REFERENCES_FILE)
+    else:
+        # Copy fresh domain files into active storage
+        domain_dir = DOMAINS_DIR / domain_id
+        if (domain_dir / "manuscript.json").exists():
+            shutil.copy(domain_dir / "manuscript.json", MANUSCRIPT_FILE)
+        if (domain_dir / "references.json").exists():
+            shutil.copy(domain_dir / "references.json", REFERENCES_FILE)
 
     doc = get_current_manuscript()
     refs = get_current_references()
@@ -207,13 +254,22 @@ def import_document():
         doc["is_custom_import"] = True
 
         if apply_immediately:
-            # Save to active storage
+            # Save to active storage and custom slots
             with open(MANUSCRIPT_FILE, "w", encoding="utf-8") as f:
+                json.dump(doc, f, ensure_ascii=False, indent=2)
+            with open(CUSTOM_MANUSCRIPT_FILE, "w", encoding="utf-8") as f:
                 json.dump(doc, f, ensure_ascii=False, indent=2)
 
             if refs:
                 with open(REFERENCES_FILE, "w", encoding="utf-8") as f:
                     json.dump(refs, f, ensure_ascii=False, indent=2)
+                with open(CUSTOM_REFERENCES_FILE, "w", encoding="utf-8") as f:
+                    json.dump(refs, f, ensure_ascii=False, indent=2)
+
+            with open(CUSTOM_META_FILE, "w", encoding="utf-8") as f:
+                json.dump({"filename": filename, "title": doc.get("title", filename)}, f, ensure_ascii=False, indent=2)
+
+            set_current_domain_id("custom")
 
             sec_count = len(doc.get("sections", []))
             ref_count = len(refs)
