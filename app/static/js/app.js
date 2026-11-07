@@ -150,6 +150,44 @@ function toggleExportMenu() {
 }
 
 // Domain Switching
+function syncDomainBannerWithActiveManuscript() {
+  if (!manuscriptData) return;
+  const titleElem = document.getElementById("currentDomainTitle");
+  const selectElem = document.getElementById("domainSelect");
+  if (!titleElem || !selectElem) return;
+
+  const isCustom = manuscriptData.is_custom_import || 
+                   Boolean(manuscriptData.source_filename) || 
+                   (manuscriptData.title && (manuscriptData.title.includes("Coronary Artery Stenosis") || !manuscriptData.title.includes("Acoustic Surveillance")));
+
+  if (isCustom) {
+    const filename = manuscriptData.source_filename || "heart_disease_manuscript.md";
+    titleElem.innerHTML = `現在: 📄 外部インポート原稿（<strong>${escapeHtml(filename)}</strong>）`;
+    
+    let customOpt = selectElem.querySelector("option[value='custom']");
+    if (!customOpt) {
+      customOpt = document.createElement("option");
+      customOpt.value = "custom";
+      selectElem.insertBefore(customOpt, selectElem.firstChild);
+    }
+    customOpt.textContent = `📄 ${filename}（インポート原稿）`;
+    customOpt.selected = true;
+  } else {
+    const customOpt = selectElem.querySelector("option[value='custom']");
+    if (customOpt) customOpt.remove();
+
+    const titleMap = {
+      medical: "現在: 🩺 医療・臨床AI（シャント音響解析＆狭窄予測）",
+      ai_ml: "現在: 🤖 AI・機械学習（DocVQAベンチマーク照合）",
+      legal: "現在: ⚖️ 法務・特許（フェアユース判例準備書面）"
+    };
+    if (titleMap[currentDomainId]) {
+      titleElem.innerText = titleMap[currentDomainId];
+      selectElem.value = currentDomainId;
+    }
+  }
+}
+
 async function loadDomains() {
   try {
     const res = await fetch("/api/domains");
@@ -319,8 +357,8 @@ function renderManuscript() {
 
 // Rendering Manuscript Editor
 function renderManuscriptEditor() {
-
   if (!manuscriptData) return;
+  syncDomainBannerWithActiveManuscript();
   const container = document.getElementById("manuscriptCardsContainer");
   container.innerHTML = "";
 

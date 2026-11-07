@@ -203,6 +203,8 @@ def import_document():
 
         doc = parsed.get("manuscript", {})
         refs = parsed.get("references", [])
+        doc["source_filename"] = filename
+        doc["is_custom_import"] = True
 
         if apply_immediately:
             # Save to active storage
