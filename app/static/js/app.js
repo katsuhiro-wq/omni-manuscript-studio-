@@ -403,6 +403,8 @@ function renderManuscriptEditor() {
       `;
     }
 
+    const hasTable = (sec.text || "").includes("|");
+
     card.innerHTML = `
       <div class="manuscript-card-header">
         <div class="section-title">
@@ -412,6 +414,7 @@ function renderManuscriptEditor() {
           <button class="btn btn-outline btn-sm" onclick="openProofreadingStudio('${sec.id}')" title="このセクションを学術トーン・語彙・差分比較で添削" style="border-color:#1a73e8; color:#1a73e8; font-weight:700; background:#e8f0fe;">✨ 学術添削</button>
           <button class="btn btn-outline btn-sm" onclick="openAnnotationModal('${sec.id}')" title="このセクションに校正マーキング・修正提案を作成" style="border-color:#5f6368; color:#3c4043; font-weight:600;">📝 修正マーキング</button>
           <button class="btn btn-outline btn-sm" onclick="openInsertFigureModal('${sec.id}')" title="このセクションに図表（Figure）を挿入">🖼️ 図表挿入</button>
+          <button class="btn btn-outline btn-sm" onclick="openAssetManagerModal()" title="すべての図表や表の配置先を一括管理・自由に入れ替え・解除" style="border-color:#1a73e8; color:#1a73e8; font-weight:700; background:#f0f6ff;">🎛️ 図表・表 管理</button>
           <button class="btn btn-outline btn-sm" onclick="refineSection('${sec.id}', 'ama_polish')" title="格調高い学術スタイルに推敲">✨ 学術推敲</button>
           <button class="btn btn-outline btn-sm" onclick="refineSection('${sec.id}', 'concise')" title="意味を保ったまま英文を約20%簡潔化">✂️ 20%簡潔化</button>
           <button class="btn btn-outline btn-sm" onclick="refineSection('${sec.id}', 'tripod_audit')" title="再現性・報告規定チェック">📊 規定監査</button>
@@ -429,29 +432,32 @@ function markUnsaved() {
   saveBtn.innerHTML = "💾 原稿を保存 *";
 }
 
-async function saveCurrentManuscript() {
+async function saveCurrentManuscript(skipTextareaSync = false) {
   if (!manuscriptData) return;
   const saveBtn = document.getElementById("btnSaveDoc");
-  saveBtn.innerHTML = `<span class="spinner"></span> 保存中...`;
+  if (saveBtn) saveBtn.innerHTML = `<span class="spinner"></span> 保存中...`;
 
-  manuscriptData.title = document.getElementById("manuscriptTitleInput").value;
+  const titleInput = document.getElementById("manuscriptTitleInput");
+  if (titleInput) manuscriptData.title = titleInput.value;
   const titleJaInput = document.getElementById("manuscriptTitleJaInput");
   if (titleJaInput) {
     manuscriptData.title_ja = titleJaInput.value;
   }
 
-  manuscriptData.sections.forEach(sec => {
-    const taEn = document.getElementById(`textarea-en-${sec.id}`);
-    if (taEn) {
-      sec.text = taEn.value;
-      sec.content_en = taEn.value;
-    }
-    const taJa = document.getElementById(`textarea-ja-${sec.id}`);
-    if (taJa) {
-      sec.text_ja = taJa.value;
-      sec.content_ja = taJa.value;
-    }
-  });
+  if (!skipTextareaSync) {
+    manuscriptData.sections.forEach(sec => {
+      const taEn = document.getElementById(`textarea-en-${sec.id}`);
+      if (taEn) {
+        sec.text = taEn.value;
+        sec.content_en = taEn.value;
+      }
+      const taJa = document.getElementById(`textarea-ja-${sec.id}`);
+      if (taJa) {
+        sec.text_ja = taJa.value;
+        sec.content_ja = taJa.value;
+      }
+    });
+  }
 
   try {
     const res = await fetch("/api/manuscript/save", {
@@ -770,6 +776,16 @@ async function deleteFigure(figureId, figureTitle) {
   if (prog) prog.innerHTML = `<span class="spinner" style="border-top-color:#d93025;"></span> 削除中...`;
 
   try {
+    // Also remove from all sections in manuscript
+    const figObj = (cachedFiguresList || []).find(f => f.id === figureId) || { id: figureId, number: figureTitle };
+    (manuscriptData.sections || []).forEach(sec => {
+      removeAssetFromSectionText(sec, "figure", figObj);
+      const ta = document.getElementById(`textarea-en-${sec.id}`);
+      if (ta) ta.value = sec.text;
+    });
+    await saveCurrentManuscript(true);
+    renderManuscriptEditor();
+
     const res = await fetch("/api/figures/delete", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -4089,6 +4105,23 @@ async function executeTableProcessing() {
       resContainer.innerHTML = renderTableResultHtml(data);
     }
 
+    // Also register or update in registeredTables for Asset Manager
+    if (data.markdown_table) {
+      const existing = registeredTables.find(t => t.title === currentTableCaption || t.id === currentTableCaption);
+      if (existing) {
+        existing.markdown = data.markdown_table;
+        existing.caption = currentTableCaption;
+      } else {
+        registeredTables.push({
+          id: `table_${Date.now()}`,
+          number: (currentTableCaption || "Table").split(".")[0].trim() || "Table",
+          title: currentTableCaption,
+          caption: `CSVから生成された学術表 (${data.col_count}列 × ${data.row_count}行)`,
+          markdown: data.markdown_table
+        });
+      }
+    }
+
     // Update HTML preview container
     const previewEl = document.getElementById("tableViewHtmlContainer");
     if (previewEl) {
@@ -4137,11 +4170,26 @@ function renderTableResultHtml(data) {
 
       ${alignHtml}
 
-      <!-- Insert into Section Button -->
-      <div style="display: flex; gap: 6px; margin-top: 8px;">
-        <button class="btn btn-primary btn-sm" onclick="insertTableIntoResultsSection()" style="flex: 1; font-weight: 700; font-size: 11.5px; background: #b06000; border-color: #b06000;">
-          📄 本文 (Resultsセクション) に表を挿入
-        </button>
+      <!-- Insert into Section Toolbar with Target Selection & Deduplication -->
+      <div style="margin-top: 10px; padding: 10px; background: #fdfaf6; border: 1px solid #fed7aa; border-radius: 6px;">
+        <label style="display: block; font-size: 11px; font-weight: 700; color: #b06000; margin-bottom: 4px;">
+          📍 本文への挿入先セクションを選択:
+        </label>
+        <div style="display: flex; gap: 6px; align-items: center;">
+          <select id="tableTargetSectionSelect" class="form-input" style="flex: 1; font-size: 12px; padding: 4px 8px; background: white;">
+            ${(manuscriptData && manuscriptData.sections ? manuscriptData.sections : []).map(s => `
+              <option value="${s.id}" ${(s.id === 'methods' && (currentTableCaption || '').includes('Baseline')) || (s.id === 'results' && !(currentTableCaption || '').includes('Baseline')) ? 'selected' : ''}>
+                ${escapeHtml(s.heading || s.id)}
+              </option>
+            `).join('')}
+          </select>
+          <button class="btn btn-primary btn-sm" onclick="insertTableIntoChosenSection()" style="font-weight: 700; font-size: 11.5px; background: #b06000; border-color: #b06000; white-space: nowrap;">
+            挿入 / 更新 ↵
+          </button>
+        </div>
+        <div style="font-size: 11px; color: #78350f; margin-top: 4px;">
+          ※既に同名の表がある場合は最新データに自動上書き更新され、重複を防ぎます。
+        </div>
       </div>
     </div>
   `;
@@ -4157,33 +4205,471 @@ function copyTableMarkdown() {
   }).catch(e => alert("コピー失敗: " + e));
 }
 
-function insertTableIntoResultsSection() {
+function insertTableIntoChosenSection() {
   if (!lastTableResult || !lastTableResult.markdown_table) {
     alert("挿入する表がありません。先に「🚀 学術表を整形」を実行してください。");
     return;
   }
 
-  // Find Results or Methods section
-  const targetSec = manuscriptData.sections.find(s => s.id === "results") || 
-                    manuscriptData.sections.find(s => s.id === "methods") || 
-                    manuscriptData.sections[0];
+  const select = document.getElementById("tableTargetSectionSelect");
+  const targetSecId = select ? select.value : "results";
+  const targetSec = (manuscriptData.sections || []).find(s => s.id === targetSecId) || manuscriptData.sections[0];
 
   if (!targetSec) {
     alert("対象セクションが見つかりません。");
     return;
   }
 
-  const tableMd = `\n\n${lastTableResult.markdown_table}\n`;
+  const tableMd = `\n\n${lastTableResult.markdown_table.trim()}\n\n`;
+  const tableTitle = (currentTableCaption || "").trim();
+  const existingText = targetSec.text || "";
+
+  let updatedText = "";
+  // Check if existing table title matches
+  if (tableTitle && existingText.includes(tableTitle)) {
+    const titleIdx = existingText.indexOf(tableTitle);
+    let startIdx = titleIdx;
+    if (existingText.substring(Math.max(0, titleIdx - 4), titleIdx).includes("**")) {
+      startIdx = existingText.lastIndexOf("**", titleIdx);
+      if (startIdx === -1) startIdx = titleIdx;
+    }
+    const afterTitle = existingText.substring(titleIdx);
+    const pipeIdx = afterTitle.indexOf("|");
+    if (pipeIdx !== -1) {
+      const rest = afterTitle.substring(pipeIdx);
+      const lines = rest.split("\n");
+      let tableEndOffset = 0;
+      for (const line of lines) {
+        if (line.trim().startsWith("|") || line.trim() === "") {
+          tableEndOffset += line.length + 1;
+        } else {
+          break;
+        }
+      }
+      const endIdx = titleIdx + pipeIdx + tableEndOffset;
+      updatedText = existingText.substring(0, startIdx).trimRight() + tableMd + existingText.substring(endIdx).trimLeft();
+    }
+  }
+
+  if (!updatedText) {
+    updatedText = existingText.trimRight() + tableMd;
+  }
+
+  targetSec.text = updatedText;
   const ta = document.getElementById(`textarea-en-${targetSec.id}`);
   if (ta) {
-    ta.value += tableMd;
+    ta.value = updatedText;
   }
-  targetSec.text += tableMd;
 
   markUnsaved();
   saveCurrentManuscript();
+  renderManuscriptEditor();
 
-  alert(`🎉 セクション「${targetSec.heading}」の末尾に学術表を挿入・保存しました！\n上部の「👁️ 図表プレビュー」からレンダリングを確認できます。`);
+  alert(`🎉 セクション「${targetSec.heading}」に表を反映・保存しました！\n重複なしで配置を管理できます。`);
+}
+
+function insertTableIntoResultsSection() {
+  insertTableIntoChosenSection();
+}
+
+function removeTableFromSection(sectionId) {
+  openAssetManagerModal();
+}
+
+/* ==========================================================================
+   Figure & Table Asset Placement Manager (Asset Placement Manager)
+   ========================================================================== */
+
+let currentAssetFilter = 'all';
+let registeredTables = [
+  {
+    id: "table_baseline_characteristics",
+    number: "Table 1",
+    title: "Table 1. Baseline Demographic and Clinical Characteristics of the Study Cohort",
+    caption: "コホート全体の患者背景・臨床特性表（N=303、群間比較p値付き）",
+    markdown: `**Table 1. Baseline Demographic and Clinical Characteristics of the Study Cohort**\n\n| Characteristic | Overall Cohort (N=303) | Non-CAD (N=164) | CAD (N=139) | p-value |\n| :--- | :---: | :---: | :---: | :---: |\n| Age (years), mean ± SD | 54.4 ± 9.0 | 52.6 ± 9.5 | 56.6 ± 7.9 | <0.001 |\n| Male sex, n (%) | 206 (68.0%) | 92 (56.1%) | 114 (82.0%) | <0.001 |\n| Resting BP (mm Hg), mean ± SD | 131.7 ± 17.6 | 129.2 ± 16.2 | 134.6 ± 18.8 | 0.009 |\n| Serum Cholesterol (mg/dL), mean ± SD | 246.7 ± 51.8 | 242.6 ± 53.5 | 251.5 ± 49.5 | 0.137 |\n| Fasting Blood Sugar > 120 mg/dL, n (%) | 45 (14.9%) | 23 (14.0%) | 22 (15.8%) | 0.781 |\n| Maximum Heart Rate (bpm), mean ± SD | 149.6 ± 22.9 | 158.4 ± 19.2 | 139.3 ± 22.6 | <0.001 |\n| Exercise-induced ST depression, mean ± SD | 1.0 ± 1.2 | 0.6 ± 0.8 | 1.6 ± 1.3 | <0.001 |`
+  },
+  {
+    id: "table_model_comparison",
+    number: "Table 2",
+    title: "Table 2. Diagnostic Performance Comparison Across Machine Learning Models",
+    caption: "5分割交差検証による各機械学習モデルの診断精度比較（Accuracy, Sensitivity, Specificity, F1, ROC-AUC）",
+    markdown: `**Table 2. Diagnostic Performance Comparison Across Machine Learning Models**\n\n| Model | Accuracy (%) | Sensitivity (%) | Specificity (%) | F1-Score | ROC-AUC (95% CI) |\n| :--- | ---: | ---: | ---: | ---: | ---: |\n| LightGBM | 82.5% | 77.0% | 87.2% | 0.801 | 0.903 (0.868–0.933) |\n| Random Forest | 83.8% | 79.1% | 87.8% | 0.818 | 0.907 (0.871–0.936) |\n| SVM (RBF Kernel) | 83.8% | 79.9% | 87.2% | 0.819 | 0.898 (0.861–0.933) |\n| Logistic Regression | 83.2% | 79.9% | 86.0% | 0.813 | 0.909 (0.875–0.940) |`
+  }
+];
+
+let cachedFiguresList = [];
+
+async function openAssetManagerModal() {
+  const modal = document.getElementById("assetManagerModal");
+  if (!modal) return;
+  modal.classList.remove("hidden");
+
+  try {
+    const res = await fetch("/api/figures");
+    if (res.ok) {
+      cachedFiguresList = await res.json();
+    }
+  } catch (err) {
+    console.warn("Failed to fetch figures:", err);
+  }
+
+  renderAssetManagerList();
+}
+
+function closeAssetManagerModal() {
+  const modal = document.getElementById("assetManagerModal");
+  if (modal) modal.classList.add("hidden");
+}
+
+function setAssetFilter(filterType) {
+  currentAssetFilter = filterType;
+  ["All", "Tables", "Figures"].forEach(f => {
+    const btn = document.getElementById(`btnAssetFilter${f}`);
+    if (btn) {
+      if (f.toLowerCase() === filterType || (f === "All" && filterType === "all")) {
+        btn.classList.add("active");
+      } else {
+        btn.classList.remove("active");
+      }
+    }
+  });
+  renderAssetManagerList();
+}
+
+function findAssetPlacement(type, item) {
+  if (!manuscriptData || !manuscriptData.sections) return null;
+
+  for (const sec of manuscriptData.sections) {
+    const text = sec.text || "";
+    if (type === "figure") {
+      if ((item.url && text.includes(item.url)) ||
+          (item.filename && text.includes(item.filename)) ||
+          (item.number && text.includes(item.number))) {
+        return sec;
+      }
+    } else if (type === "table") {
+      if ((item.title && text.includes(item.title)) ||
+          (item.id && text.includes(item.id)) ||
+          (item.number && text.includes(item.number))) {
+        return sec;
+      }
+    }
+  }
+  return null;
+}
+
+function renderAssetManagerList() {
+  const container = document.getElementById("assetManagerListContainer");
+  const statsDisplay = document.getElementById("assetManagerStatsDisplay");
+  if (!container) return;
+
+  container.innerHTML = "";
+
+  const sections = (manuscriptData && manuscriptData.sections) ? manuscriptData.sections : [];
+
+  let items = [];
+  if (currentAssetFilter === "all" || currentAssetFilter === "tables") {
+    registeredTables.forEach(t => items.push({ type: "table", data: t }));
+  }
+  if (currentAssetFilter === "all" || currentAssetFilter === "figures") {
+    cachedFiguresList.forEach(f => items.push({ type: "figure", data: f }));
+  }
+
+  if (statsDisplay) {
+    statsDisplay.textContent = `登録アセット一覧（全 ${items.length} 件）`;
+  }
+
+  if (items.length === 0) {
+    container.innerHTML = `<div style="text-align:center; padding:30px; color:#5f6368; font-size:13px;">該当するアセットがありません。</div>`;
+    return;
+  }
+
+  items.forEach(asset => {
+    const type = asset.type;
+    const item = asset.data;
+    const placedSec = findAssetPlacement(type, item);
+    const placedSecId = placedSec ? placedSec.id : null;
+
+    const card = document.createElement("div");
+    card.style = "background:white; border:1px solid #dadce0; border-radius:8px; padding:12px; box-shadow:0 1px 2px rgba(0,0,0,0.04); transition:all 0.15s ease;";
+
+    const isTable = (type === "table");
+    const icon = isTable ? "📊" : "🖼️";
+    const title = isTable ? (item.title || item.number) : `${item.number || 'Figure'}: ${item.title || ''}`;
+    const desc = isTable ? item.caption : (item.caption || item.title || '');
+
+    const previewBlock = isTable ? `
+      <div style="font-size:11px; color:#5f6368; background:#f8f9fa; border:1px solid #eee; border-radius:4px; padding:6px; margin:8px 0; font-family:monospace; max-height:80px; overflow:hidden; white-space:pre-wrap;">${escapeHtml((item.markdown || '').substring(0, 160))}...</div>
+    ` : `
+      <div style="margin:8px 0; display:flex; align-items:center; gap:10px;">
+        <div style="width:100px; height:65px; background:#f1f3f4; border:1px solid #e0e0e0; border-radius:4px; display:flex; align-items:center; justify-content:center; overflow:hidden; flex-shrink:0;">
+          <img src="${item.url}" style="max-width:100%; max-height:100%; object-fit:contain;" alt="${escapeHtml(item.title)}">
+        </div>
+        <div style="font-size:11.5px; color:#5f6368; flex:1;">${escapeHtml(desc)}</div>
+      </div>
+    `;
+
+    card.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:6px;">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span style="font-size:18px;">${icon}</span>
+          <div>
+            <strong style="color:#1a73e8; font-size:13.5px;">${escapeHtml(title)}</strong>
+            <div style="font-size:11.5px; color:#5f6368;">${isTable ? '学術三本線テーブル' : 'マルチモーダル図表・グラフ'}</div>
+          </div>
+        </div>
+        <div>
+          ${placedSec ? `
+            <span class="badge badge-success" style="font-size:11px; padding:3px 8px;">
+              📍 ${escapeHtml(placedSec.heading || placedSec.id)} に配置中
+            </span>
+          ` : `
+            <span class="badge" style="background:#f1f3f4; color:#5f6368; font-size:11px; padding:3px 8px;">
+              ⚪ 本文未配置 (解除中)
+            </span>
+          `}
+        </div>
+      </div>
+
+      ${previewBlock}
+
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-top:10px; padding-top:8px; border-top:1px solid #f1f3f4; flex-wrap:wrap; gap:8px;">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <label style="font-size:11.5px; font-weight:600; color:#3c4043;">配置先セクション:</label>
+          <select id="sel-target-${type}-${item.id || item.number}" class="form-input" style="font-size:12px; padding:3px 8px; width:auto; background:white;">
+            ${sections.map(s => `
+              <option value="${s.id}" ${s.id === placedSecId ? 'selected' : (s.id === 'methods' && isTable && title.includes('Baseline') ? 'selected' : (s.id === 'results' && !title.includes('Baseline') ? 'selected' : ''))}>
+                ${escapeHtml(s.heading || s.id)}
+              </option>
+            `).join('')}
+          </select>
+          <button class="btn btn-primary btn-sm" onclick="moveAssetAction('${type}', '${item.id || item.number}')" style="font-size:11.5px; padding:3px 10px; font-weight:700;">
+            ${placedSec ? '🚀 このセクションへ移動' : '📥 本文に配置'}
+          </button>
+        </div>
+
+        <div>
+          <button class="btn btn-outline btn-sm" onclick="removeAssetAction('${type}', '${item.id || item.number}')" ${!placedSec ? 'disabled' : ''} style="color:#c5221f; border-color:#fce8e6; background:${placedSec ? '#fef7f6' : '#fafafa'}; font-size:11.5px; padding:3px 8px; font-weight:600;">
+            ✕ 本文から外す
+          </button>
+        </div>
+      </div>
+    `;
+
+    container.appendChild(card);
+  });
+}
+
+function removeAssetFromSectionText(sec, type, item) {
+  if (!sec || !sec.text) return;
+  const text = sec.text;
+
+  if (type === "figure") {
+    const num = (item.number || "").trim();
+    const shortNum = num.toLowerCase().replace(/\s+/g, "");
+    const url = (item.url || "").trim();
+    const fname = (item.filename || "").trim();
+    const title = (item.title || "").trim();
+
+    const lines = text.split("\n");
+    const linesToRemove = new Set();
+
+    for (let i = 0; i < lines.length; i++) {
+      const l = lines[i].trim();
+      const lLower = l.toLowerCase();
+
+      if (l.startsWith("![")) {
+        if ((num && lLower.includes(num.toLowerCase())) ||
+            (shortNum && lLower.includes(shortNum)) ||
+            (url && lLower.includes(url.toLowerCase())) ||
+            (fname && lLower.includes(fname.toLowerCase())) ||
+            (title && lLower.includes(title.toLowerCase()))) {
+          linesToRemove.add(i);
+          if (i + 1 < lines.length) {
+            const nextL = lines[i + 1].trim();
+            if (nextL.startsWith("*") && (lLower.includes(num.toLowerCase()) || nextL.toLowerCase().includes(num.toLowerCase()))) {
+              linesToRemove.add(i + 1);
+            }
+          }
+        }
+      } else if (l.startsWith("*") && num && lLower.includes(num.toLowerCase()) && l.endsWith("*")) {
+        linesToRemove.add(i);
+      }
+    }
+
+    const resultLines = lines.filter((_, idx) => !linesToRemove.has(idx));
+    sec.text = resultLines.join("\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";
+  } else if (type === "table") {
+    // Precise table removal: target ONLY the specific table that matches item,
+    // including its title/caption above and all footnote/note lines below.
+    const matchKeys = [
+      item.title,
+      item.id,
+      item.number,
+      item.number ? `${item.number}.` : "",
+      item.number ? `**${item.number}` : ""
+    ].filter(Boolean);
+
+    if (item.markdown) {
+      const firstLine = item.markdown.split("\n").find(l => l.trim().startsWith("|") && l.trim().endsWith("|"));
+      if (firstLine) {
+        const cells = firstLine.split("|").map(c => c.trim()).filter(Boolean);
+        if (cells.length > 0) matchKeys.push(cells[0]);
+      }
+    }
+
+    const lines = text.split("\n");
+    const tables = [];
+    let inTbl = false;
+    let startIdx = -1;
+
+    for (let i = 0; i < lines.length; i++) {
+      const l = lines[i].trim();
+      const isPipe = l.startsWith("|") && l.endsWith("|");
+      if (isPipe && !inTbl) {
+        inTbl = true;
+        startIdx = i;
+      } else if (!isPipe && inTbl) {
+        inTbl = false;
+        const endIdx = i - 1;
+
+        // Scan backwards for caption/title (up to 4 lines back across empty lines)
+        let capStart = null;
+        let c = startIdx - 1;
+        while (c >= 0 && lines[c].trim() === "") c--;
+        if (c >= 0 && (lines[c].trim().startsWith("**Table") || lines[c].trim().startsWith("Table") || lines[c].trim().startsWith("### Table"))) {
+          capStart = c;
+        }
+
+        // Scan forwards for footnotes (lines starting with *, Note:, 注:, Abbreviations:)
+        let fnEnd = endIdx;
+        let f = endIdx + 1;
+        while (f < lines.length) {
+          const fl = lines[f].trim();
+          if (fl === "") {
+            f++;
+            continue;
+          }
+          if (fl.startsWith("*") || fl.toLowerCase().startsWith("note:") || fl.startsWith("注:") || fl.toLowerCase().startsWith("abbreviation")) {
+            fnEnd = f;
+            f++;
+          } else {
+            break;
+          }
+        }
+
+        tables.push({ start: startIdx, end: endIdx, capStart: capStart, fnEnd: fnEnd });
+      }
+    }
+
+    if (inTbl) {
+      const endIdx = lines.length - 1;
+      let capStart = null;
+      let c = startIdx - 1;
+      while (c >= 0 && lines[c].trim() === "") c--;
+      if (c >= 0 && (lines[c].trim().startsWith("**Table") || lines[c].trim().startsWith("Table") || lines[c].trim().startsWith("### Table"))) {
+        capStart = c;
+      }
+      tables.push({ start: startIdx, end: endIdx, capStart: capStart, fnEnd: endIdx });
+    }
+
+    const linesToRemove = new Set();
+    for (const t of tables) {
+      const unitLines = [];
+      const cStart = t.capStart !== null ? t.capStart : t.start;
+      for (let r = cStart; r <= t.fnEnd; r++) {
+        unitLines.push(lines[r]);
+      }
+      const fullUnitStr = unitLines.join(" ").toLowerCase();
+
+      const isMatch = matchKeys.some(k => k && fullUnitStr.includes(k.toLowerCase()));
+      if (isMatch) {
+        for (let r = cStart; r <= t.fnEnd; r++) {
+          linesToRemove.add(r);
+        }
+      }
+    }
+
+    // Also remove any orphan title lines that match keys
+    for (let i = 0; i < lines.length; i++) {
+      const l = lines[i].trim();
+      if ((l.startsWith("**Table") || l.startsWith("Table")) && matchKeys.some(k => k && l.toLowerCase().includes(k.toLowerCase()))) {
+        linesToRemove.add(i);
+        if (i + 1 < lines.length && lines[i + 1].trim() === "") linesToRemove.add(i + 1);
+      }
+    }
+
+    const resultLines = lines.filter((_, idx) => !linesToRemove.has(idx));
+    sec.text = resultLines.join("\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";
+  }
+}
+
+async function removeAssetAction(type, assetId) {
+  const item = (type === "table") ? 
+    registeredTables.find(t => (t.id === assetId || t.number === assetId)) : 
+    cachedFiguresList.find(f => (f.id === assetId || f.number === assetId));
+
+  if (!item) return;
+
+  (manuscriptData.sections || []).forEach(sec => {
+    removeAssetFromSectionText(sec, type, item);
+    const taEn = document.getElementById(`textarea-en-${sec.id}`);
+    if (taEn) taEn.value = sec.text;
+    const taJa = document.getElementById(`textarea-ja-${sec.id}`);
+    if (taJa) taJa.value = sec.text_ja || "";
+  });
+
+  markUnsaved();
+  await saveCurrentManuscript(true);
+  renderManuscriptEditor();
+  renderAssetManagerList();
+
+  alert(`✓「${type === 'table' ? item.title : item.number}」を本文から外しました（アセット自体は保持されているため、いつでも再配置できます）。`);
+}
+
+async function moveAssetAction(type, assetId) {
+  const item = (type === "table") ? 
+    registeredTables.find(t => (t.id === assetId || t.number === assetId)) : 
+    cachedFiguresList.find(f => (f.id === assetId || f.number === assetId));
+
+  if (!item) return;
+
+  const sel = document.getElementById(`sel-target-${type}-${assetId}`);
+  if (!sel) return;
+  const targetSecId = sel.value;
+  const targetSec = (manuscriptData.sections || []).find(s => s.id === targetSecId);
+  if (!targetSec) return;
+
+  // 1. Remove from all sections first
+  (manuscriptData.sections || []).forEach(sec => {
+    removeAssetFromSectionText(sec, type, item);
+  });
+
+  // 2. Insert into the target section
+  let snippet = "";
+  if (type === "figure") {
+    snippet = `\n\n![${item.number || 'Figure'}: ${item.title || ''}](${item.url})\n*${item.number || 'Figure'}. ${item.caption || item.title || ''}*\n`;
+  } else if (type === "table") {
+    snippet = `\n\n${item.markdown.trim()}\n\n`;
+  }
+
+  targetSec.text = targetSec.text.trimRight() + snippet;
+
+  // Update textareas
+  (manuscriptData.sections || []).forEach(sec => {
+    const taEn = document.getElementById(`textarea-en-${sec.id}`);
+    if (taEn) taEn.value = sec.text;
+    const taJa = document.getElementById(`textarea-ja-${sec.id}`);
+    if (taJa) taJa.value = sec.text_ja || "";
+  });
+
+  markUnsaved();
+  await saveCurrentManuscript(true);
+  renderManuscriptEditor();
+  renderAssetManagerList();
+
+  alert(`🎉「${type === 'table' ? item.title : item.number}」をセクション「${targetSec.heading}」へ配置しました！`);
 }
 
 

@@ -205,3 +205,13 @@ class ProjectStorage:
                 json.dump(refs, f, ensure_ascii=False, indent=2)
 
         cls.set_active_domain_id("custom")
+
+        # Synchronize legacy active files immediately for instant availability across export & tools
+        try:
+            with open(config.STORAGE_DIR / "active_manuscript.json", "w", encoding="utf-8") as f:
+                json.dump(doc, f, ensure_ascii=False, indent=2)
+            if refs:
+                with open(config.STORAGE_DIR / "active_references.json", "w", encoding="utf-8") as f:
+                    json.dump(refs, f, ensure_ascii=False, indent=2)
+        except Exception:
+            pass

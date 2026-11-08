@@ -110,20 +110,117 @@ class ExportService:
 
     @classmethod
     def _add_text_paragraphs(cls, doc, text: str):
-        from docx.shared import Pt
+        import docx
+        from docx.shared import Inches, Pt, RGBColor
+        from docx.oxml import OxmlElement
+        from docx.oxml.ns import qn
+
         if not text:
             return
+
+        def set_booktabs_borders(table):
+            tblPr = table._tbl.tblPr
+            tblBorders = OxmlElement('w:tblBorders')
+            for border_name, sz, val, color in [
+                ('top', '12', 'single', '202124'),       # Top rule (1.5pt)
+                ('bottom', '12', 'single', '202124'),    # Bottom rule (1.5pt)
+                ('insideH', '4', 'single', 'D0D4DC'),   # Mid/Row rule (0.5pt light)
+                ('left', '0', 'none', 'auto'),
+                ('right', '0', 'none', 'auto'),
+                ('insideV', '0', 'none', 'auto'),
+            ]:
+                el = OxmlElement(f'w:{border_name}')
+                el.set(qn('w:val'), val)
+                el.set(qn('w:sz'), sz)
+                el.set(qn('w:space'), '0')
+                el.set(qn('w:color'), color)
+                tblBorders.append(el)
+            tblPr.append(tblBorders)
+
         paragraphs = [p.strip() for p in text.split("\n\n") if p.strip()]
         for para_text in paragraphs:
             # Skip standalone image markdown lines
             if para_text.startswith("![") and "](" in para_text:
                 continue
-            p = doc.add_paragraph()
-            p.paragraph_format.space_before = Pt(0)
-            p.paragraph_format.space_after = Pt(6)
-            p.paragraph_format.line_spacing = 1.15
-            run = p.add_run(para_text.replace("\n", " "))
-            run.font.size = Pt(11)
+
+            lines = [l.strip() for l in para_text.split("\n") if l.strip()]
+            table_lines = [l for l in lines if l.startswith("|") and l.endswith("|")]
+
+            if len(table_lines) >= 2:
+                # Markdown Table Detected
+                non_table_before = []
+                non_table_after = []
+                in_table = False
+                tbl_rows = []
+
+                for l in lines:
+                    if l.startswith("|") and l.endswith("|"):
+                        in_table = True
+                        tbl_rows.append(l)
+                    elif not in_table:
+                        non_table_before.append(l)
+                    else:
+                        non_table_after.append(l)
+
+                if non_table_before:
+                    p = doc.add_paragraph()
+                    p.paragraph_format.space_before = Pt(0)
+                    p.paragraph_format.space_after = Pt(4)
+                    p.paragraph_format.line_spacing = 1.15
+                    run = p.add_run(" ".join(non_table_before))
+                    run.font.size = Pt(11)
+
+                parsed_cells = []
+                for row_str in tbl_rows:
+                    content = row_str.strip("|")
+                    cells = [c.strip() for c in content.split("|")]
+                    # Skip markdown divider line like |---|---|
+                    if all(c.replace("-", "").replace(":", "").strip() == "" for c in cells):
+                        continue
+                    parsed_cells.append(cells)
+
+                if parsed_cells:
+                    num_cols = max(len(r) for r in parsed_cells)
+                    num_rows = len(parsed_cells)
+                    table = doc.add_table(rows=num_rows, cols=num_cols)
+                    table.autofit = True
+                    set_booktabs_borders(table)
+
+                    for r_idx, row_data in enumerate(parsed_cells):
+                        is_header = (r_idx == 0)
+                        for c_idx in range(num_cols):
+                            cell_text = row_data[c_idx] if c_idx < len(row_data) else ""
+                            cell = table.cell(r_idx, c_idx)
+                            cell.paragraphs[0].text = cell_text
+                            cell.paragraphs[0].paragraph_format.space_before = Pt(3)
+                            cell.paragraphs[0].paragraph_format.space_after = Pt(3)
+                            if cell.paragraphs[0].runs:
+                                r = cell.paragraphs[0].runs[0]
+                                r.font.size = Pt(9.5 if is_header else 9.0)
+                                if is_header:
+                                    r.font.bold = True
+                                    r.font.color.rgb = RGBColor(32, 33, 36)
+
+                    # Add spacer paragraph after table
+                    p_spacer = doc.add_paragraph()
+                    p_spacer.paragraph_format.space_before = Pt(4)
+                    p_spacer.paragraph_format.space_after = Pt(4)
+
+                if non_table_after:
+                    p = doc.add_paragraph()
+                    p.paragraph_format.space_before = Pt(0)
+                    p.paragraph_format.space_after = Pt(6)
+                    p.paragraph_format.line_spacing = 1.15
+                    run = p.add_run(" ".join(non_table_after))
+                    run.font.size = Pt(11)
+
+            else:
+                p = doc.add_paragraph()
+                p.paragraph_format.space_before = Pt(0)
+                p.paragraph_format.space_after = Pt(6)
+                p.paragraph_format.line_spacing = 1.15
+                run = p.add_run(para_text.replace("\n", " "))
+                run.font.size = Pt(11)
 
     @classmethod
     def generate_docx(cls, doc_data: Dict[str, Any], refs: List[Dict[str, Any]], figures: List[Dict[str, Any]] = None, mode: str = "bilingual"):
@@ -299,28 +396,42 @@ class ExportService:
         author_spans = "".join([f"<span class='author'><strong>{a.get('name')}</strong><sup>1</sup></span>" for a in authors])
         affil_spans = "".join([f"<div class='affiliation'><sup>1</sup> {a.get('affiliation', '')}</div>" for a in authors])
 
+        import markdown
+
+        def render_section_content(raw_text: str) -> str:
+            if not raw_text:
+                return ""
+            # Filter out standalone figure markdown to prevent broken preview duplicates
+            clean_lines = []
+            for l in raw_text.split("\n"):
+                if l.strip().startswith("![") and "](" in l:
+                    continue
+                clean_lines.append(l)
+            c_text = "\n".join(clean_lines)
+            return markdown.markdown(c_text, extensions=['tables', 'fenced_code', 'nl2br'])
+
         # Render sections
         sections_html = []
         for sec in doc.get("sections", []):
             heading = sec.get("heading", "")
-            en_text = sec.get("text", "").replace("\n\n", "</p><p>").replace("\n", "<br>")
-            ja_text = sec.get("text_ja", "").replace("\n\n", "</p><p>").replace("\n", "<br>")
+            en_rendered = render_section_content(sec.get("text", ""))
+            ja_rendered = render_section_content(sec.get("text_ja", ""))
 
             content = ""
             if mode == "en":
-                content = f"<p>{en_text}</p>"
+                content = f"<div class='section-body'>{en_rendered}</div>"
             elif mode == "ja":
-                content = f"<p>{ja_text or en_text}</p>"
+                content = f"<div class='section-body'>{ja_rendered or en_rendered}</div>"
             else:
                 content = f"""
                 <div class="bilingual-section">
                   <div class="lang-col en-col">
                     <div class="lang-tag">English</div>
-                    <p>{en_text}</p>
+                    <div class="section-body">{en_rendered}</div>
                   </div>
                   <div class="lang-col ja-col">
                     <div class="lang-tag">日本語</div>
-                    <p>{ja_text or '(和文未登録)'}</p>
+                    <div class="section-body">{ja_rendered or '<p>(和文未登録)</p>'}</div>
                   </div>
                 </div>
                 """
@@ -513,6 +624,33 @@ class ExportService:
     }}
     .references-list li {{
       margin-bottom: 6px;
+    }}
+    table {{
+      border-collapse: collapse;
+      width: 100%;
+      margin: 16px 0;
+      font-size: 12.5px;
+      border-top: 2px solid #202124;
+      border-bottom: 2px solid #202124;
+      page-break-inside: avoid;
+      background: white;
+    }}
+    th {{
+      border-bottom: 1.5px solid #202124;
+      background: #f8f9fa;
+      font-weight: 700;
+      color: #202124;
+      padding: 8px 10px;
+      text-align: left;
+    }}
+    td {{
+      border-bottom: 1px solid #e8eaed;
+      padding: 6px 10px;
+      color: #3c4043;
+      vertical-align: top;
+    }}
+    tr:last-child td {{
+      border-bottom: none;
     }}
   </style>
 </head>
