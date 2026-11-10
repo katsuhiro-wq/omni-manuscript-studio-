@@ -62,6 +62,48 @@ class TestTableService(unittest.TestCase):
         self.assertIn("html_table", data)
         self.assertIn("markdown_table", data)
 
+    def test_swap_manuscript_tables(self):
+        """Validates mutual swapping of Table 1 and Table 2 in references and titles."""
+        sample_doc = {
+            "sections": [
+                {
+                    "id": "methods",
+                    "text": "Data in Table 1. **Table 1. Demographics**\n| A | B |\n| 1 | 2 |",
+                    "text_ja": "詳細は Table 1 に示す。"
+                },
+                {
+                    "id": "results",
+                    "text": "Results in Table 2. **Table 2. Accuracy**\n| M | Acc |\n| LightGBM | 82.5% |",
+                    "text_ja": "結果を Table 2 に示す。"
+                }
+            ]
+        }
+
+        swapped = TableService.swap_manuscript_tables(sample_doc, table_a=1, table_b=2)
+
+        # Methods section checks
+        sec_methods = swapped["sections"][0]
+        self.assertIn("Data in Table 2.", sec_methods["text"])
+        self.assertIn("**Table 2. Demographics**", sec_methods["text"])
+        self.assertIn("詳細は Table 2 に示す。", sec_methods["text_ja"])
+
+        # Results section checks
+        sec_results = swapped["sections"][1]
+        self.assertIn("Results in Table 1.", sec_results["text"])
+        self.assertIn("**Table 1. Accuracy**", sec_results["text"])
+        self.assertIn("結果を Table 1 に示す。", sec_results["text_ja"])
+
+    def test_swap_tables_api_endpoint(self):
+        """Validates /api/manuscript/swap-tables endpoint."""
+        app = create_app()
+        client = app.test_client()
+        res = client.post("/api/manuscript/swap-tables", json={"table_a": 1, "table_b": 2})
+        self.assertEqual(res.status_code, 200)
+        data = res.get_json()
+        self.assertEqual(data["status"], "success")
+        self.assertIn("manuscript", data)
+
+
 
 if __name__ == "__main__":
     unittest.main()

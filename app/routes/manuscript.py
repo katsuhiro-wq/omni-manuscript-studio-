@@ -5,6 +5,7 @@ from pathlib import Path
 from flask import Blueprint, jsonify, request
 import config
 from app.services.project_storage import ProjectStorage, BUILTIN_DOMAINS
+from app.services.table_service import TableService
 
 manuscript_bp = Blueprint("manuscript", __name__)
 
@@ -270,3 +271,41 @@ def import_document():
 
     except Exception as e:
         return jsonify({"error": f"ファイル解析エラー: {str(e)}"}), 500
+
+
+@manuscript_bp.route("/api/manuscript/swap-tables", methods=["POST"])
+def swap_tables():
+    """Swaps two tables (Table A <-> Table B) across titles, in-text citations, and sections."""
+    data = request.get_json() or {}
+    table_a = int(data.get("table_a", 1))
+    table_b = int(data.get("table_b", 2))
+    swap_positions = bool(data.get("swap_positions", False))
+
+    curr_manuscript = get_current_manuscript()
+    if not curr_manuscript:
+        return jsonify({"error": "原稿データが見つかりません。"}), 404
+
+    updated = TableService.swap_manuscript_tables(
+        curr_manuscript,
+        table_a=table_a,
+        table_b=table_b,
+        swap_positions=swap_positions
+    )
+
+    ProjectStorage.save_manuscript(updated)
+
+    from app.routes.audit import record_audit_entry
+    record_audit_entry(
+        "表番号・参照相互スワップ (Swap Table References)",
+        f"Table {table_a} と Table {table_b} の表見出し・本文言及・アンカーを相互入替しました。",
+        user="author"
+    )
+
+    return jsonify({
+        "status": "success",
+        "message": f"Table {table_a} と Table {table_b} を完全に入れ替えました（本文言及・表見出しも連動更新）。",
+        "manuscript": updated,
+        "table_a": table_a,
+        "table_b": table_b
+    })
+

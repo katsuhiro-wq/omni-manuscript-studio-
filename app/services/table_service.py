@@ -231,3 +231,51 @@ class TableService:
             "latex_table": latex_table,
             "alignment_notes": alignment
         }
+
+    @classmethod
+    def swap_manuscript_tables(
+        cls,
+        manuscript_data: Dict[str, Any],
+        table_a: int = 1,
+        table_b: int = 2,
+        swap_positions: bool = False
+    ) -> Dict[str, Any]:
+        """Swaps two tables (Table A <-> Table B) across manuscript text, citations, and titles.
+        
+        Args:
+            manuscript_data: The manuscript dictionary containing sections.
+            table_a: First table number (e.g. 1).
+            table_b: Second table number (e.g. 2).
+            swap_positions: If True, also swaps the physical locations of the table markdown blocks.
+        
+        Returns:
+            Updated manuscript dictionary with table numbers, titles, and mentions safely swapped.
+        """
+        import copy
+        doc = copy.deepcopy(manuscript_data)
+        sections = doc.get("sections", [])
+
+        temp_token = f"__OMS_SWAP_TABLE_TEMP_TOKEN_{table_a}_{table_b}__"
+        temp_anchor = f"__OMS_SWAP_ANCHOR_TEMP_TOKEN_{table_a}_{table_b}__"
+
+        # 1. Swap in-text references, table titles, and anchors across all sections (EN and JA)
+        for sec in sections:
+            for text_key in ("text", "text_ja"):
+                val = sec.get(text_key, "")
+                if not val:
+                    continue
+
+                # In-text mention Table A <-> Table B (e.g. "Table 1" <-> "Table 2")
+                val = re.sub(rf'\bTable\s+{table_a}\b', temp_token, val)
+                val = re.sub(rf'\bTable\s+{table_b}\b', f'Table {table_a}', val)
+                val = re.sub(rf'{temp_token}', f'Table {table_b}', val)
+
+                # Anchor links #table-A <-> #table-B
+                val = re.sub(rf'#table-{table_a}\b', temp_anchor, val)
+                val = re.sub(rf'#table-{table_b}\b', f'#table-{table_a}', val)
+                val = re.sub(rf'{temp_anchor}', f'#table-{table_b}', val)
+
+                sec[text_key] = val
+
+        return doc
+

@@ -4051,9 +4051,14 @@ async function renderTablesInspector(container) {
 
       <!-- ① Table Caption Input (Top) -->
       <div style="margin-bottom: 8px;">
-        <label style="display: block; font-size: 11px; font-weight: 700; color: #3c4043; margin-bottom: 2px;">
-          ① 表タイトル (Caption - 上部配置):
-        </label>
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px;">
+          <label style="font-size: 11px; font-weight: 700; color: #3c4043;">
+            ① 表タイトル (Caption - 上部配置):
+          </label>
+          <button class="btn btn-outline btn-sm" onclick="swapTablesAction(1, 2)" style="font-size: 10.5px; padding: 1px 7px; color: #1a73e8; border-color: #d2e3fc; background: #f8fafd; font-weight: 700;" title="Table 1 と Table 2 の表番号・見出し・本文言及を入れ替える">
+            🔄 Table 1 ↔ Table 2 入替
+          </button>
+        </div>
         <input type="text" id="tableCaptionInput" class="form-input" style="font-size: 11.5px; padding: 4px 8px; font-weight: 600;" value="${escapeHtml(currentTableCaption)}" oninput="onTableCaptionChanged()" placeholder="例: Table 1. Baseline Demographic Characteristics">
       </div>
 
@@ -4617,6 +4622,9 @@ function renderAssetManagerList() {
 
         <div style="display:flex; gap:6px; align-items:center;">
           ${isTable ? `
+            <button class="btn btn-outline btn-sm" onclick="swapTablesAction(${item.number && item.number.includes('1') ? '1, 2' : '2, 1'})" style="font-size:11.5px; padding:3px 8px; color:#1a73e8; border-color:#d2e3fc; background:#f8fafd; font-weight:700;" title="Table 1 と Table 2 の表番号・見出し・本文言及を入れ替える">
+              🔄 ${item.number && item.number.includes('1') ? 'Table 2 と入替' : 'Table 1 と入替'}
+            </button>
             <button class="btn btn-outline btn-sm" onclick="editTableInStudio('${item.id || item.number}')" style="font-size:11.5px; padding:3px 8px; color:#b06000; border-color:#fed7aa; background:#fffaf0; font-weight:700;" title="右パネルの学術表スタジオでタイトル・データ・脚注を再編集">
               ✏️ 表スタジオで編集
             </button>
@@ -4679,6 +4687,78 @@ function editTableInStudio(tableId) {
 
   alert(`📊 「${tbl.number || '表'}」を学術表スタジオに読み込みました！\n上部のタイトル、CSVデータ、下部の脚注を修正し、「挿入 / 更新 ↵」を押すと本文へ即時反映されます。`);
 }
+
+async function swapTablesAction(numA = 1, numB = 2) {
+  const confirmMsg = `【確認】Table ${numA} と Table ${numB} を入れ替えますか？\n\n・本文中の言及（Table ${numA} ↔ Table ${numB}）が自動更新されます。\n・表タイトルおよび見出し（**Table ${numA}...** ↔ **Table ${numB}...**）が交換されます。\n・三線表アンカーリンク（#table-${numA} ↔ #table-${numB}）も同期されます。\n\n※実行後、自動保存されて即時反映されます。`;
+  if (!confirm(confirmMsg)) return;
+
+  try {
+    // 1. Call backend API for server-side persistence
+    const res = await fetch("/api/manuscript/swap-tables", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ table_a: numA, table_b: numB })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      alert("入れ替えに失敗しました: " + (data.error || "Unknown error"));
+      return;
+    }
+
+    // 2. Update local manuscriptData
+    manuscriptData = data.manuscript;
+
+    // 3. Swap registeredTables metadata
+    const tA = registeredTables.find(t => t.number === `Table ${numA}` || (t.title && t.title.startsWith(`Table ${numA}.`)));
+    const tB = registeredTables.find(t => t.number === `Table ${numB}` || (t.title && t.title.startsWith(`Table ${numB}.`)));
+
+    if (tA && tB) {
+      tA.number = `Table ${numB}`;
+      tB.number = `Table ${numA}`;
+
+      tA.title = tA.title.replace(new RegExp(`^Table\\s+${numA}\\.`), `Table ${numB}.`);
+      tB.title = tB.title.replace(new RegExp(`^Table\\s+${numB}\\.`), `Table ${numA}.`);
+
+      if (tA.markdown) tA.markdown = tA.markdown.replace(new RegExp(`\\*\\*Table\\s+${numA}\\.`), `**Table ${numB}.`);
+      if (tB.markdown) tB.markdown = tB.markdown.replace(new RegExp(`\\*\\*Table\\s+${numB}\\.`), `**Table ${numA}.`);
+
+      // Re-sort registeredTables
+      registeredTables.sort((x, y) => {
+        const nx = parseInt((x.number || '').replace(/\D/g, '') || '99');
+        const ny = parseInt((y.number || '').replace(/\D/g, '') || '99');
+        return nx - ny;
+      });
+    }
+
+    // 4. Update UI textareas
+    (manuscriptData.sections || []).forEach(sec => {
+      const taEn = document.getElementById(`textarea-en-${sec.id}`);
+      if (taEn) taEn.value = sec.text || "";
+      const taJa = document.getElementById(`textarea-ja-${sec.id}`);
+      if (taJa) taJa.value = sec.text_ja || "";
+    });
+
+    // 5. If Table Studio is open, update caption input
+    const capInput = document.getElementById("tableCaptionInput");
+    if (capInput && currentTableCaption) {
+      if (currentTableCaption.includes(`Table ${numA}`)) {
+        currentTableCaption = currentTableCaption.replace(`Table ${numA}`, `Table ${numB}`);
+      } else if (currentTableCaption.includes(`Table ${numB}`)) {
+        currentTableCaption = currentTableCaption.replace(`Table ${numB}`, `Table ${numA}`);
+      }
+      capInput.value = currentTableCaption;
+    }
+
+    renderManuscriptEditor();
+    renderAssetManagerList();
+
+    alert(`🎉 Table ${numA} と Table ${numB} を完全に入れ替えました！\n本文中の言及（Table ${numA} ↔ Table ${numB}）や表タイトルも連動してすべて同期されました。`);
+  } catch (err) {
+    console.error("Swap tables error:", err);
+    alert("エラーが発生しました: " + err.message);
+  }
+}
+
 
 function removeAssetFromSectionText(sec, type, item) {
   if (!sec || !sec.text) return;
