@@ -24,6 +24,7 @@ def process_table_endpoint():
     payload = request.get_json() or {}
     csv_text = payload.get("csv", "").strip()
     caption = payload.get("caption", "Table 1")
+    footnote = payload.get("footnote", "").strip()
     manuscript_text = payload.get("manuscript_text", "")
 
     if not csv_text:
@@ -33,7 +34,8 @@ def process_table_endpoint():
         result = TableService.process_table(
             raw_csv=csv_text,
             caption=caption,
-            manuscript_text=manuscript_text
+            manuscript_text=manuscript_text,
+            footnote=footnote
         )
 
         record_audit_entry(

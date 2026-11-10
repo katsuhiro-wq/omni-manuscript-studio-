@@ -22,11 +22,17 @@ class TestTableService(unittest.TestCase):
         self.assertIn("Sensitivity (%)", parsed["rows"][0])
 
     def test_three_line_html_generation(self):
-        """Validates academic 3-line table HTML markup."""
-        res = TableService.process_table(self.csv_data, caption="Table 1. Diagnostic Metrics")
+        """Validates academic 3-line table HTML markup with caption and footnote."""
+        res = TableService.process_table(
+            self.csv_data, 
+            caption="Table 1. Diagnostic Metrics",
+            footnote="Note: Values are mean ± SD."
+        )
         self.assertIn("<table class=\"academic-three-line-table\"", res["html_table"])
         self.assertIn("border-top: 2px solid", res["html_table"])
         self.assertIn("Table 1. Diagnostic Metrics", res["html_table"])
+        self.assertIn("Note: Values are mean ± SD.", res["html_table"])
+        self.assertIn("*Note: Values are mean ± SD.*", res["markdown_table"])
 
     def test_latex_generation(self):
         """Validates LaTeX booktabs syntax generation."""

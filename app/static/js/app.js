@@ -3950,6 +3950,7 @@ async function runSelfDiagnosticTest(e) {
 
 let currentTableCsv = "";
 let currentTableCaption = "Table 1. Baseline Demographics and Cohort Characteristics";
+let currentTableFootnote = "Note: Continuous variables are reported as mean ± SD; categorical variables are reported as n (%).";
 let currentTableView = "html";
 let lastTableResult = null;
 
@@ -3991,10 +3992,12 @@ async function renderTablesInspector(container) {
         CSV集計データから学術三本線テーブル（Booktabs）を自動生成し、本文記載の数値（%、p値等）との食い違いを監査します。
       </p>
 
-      <!-- Table Caption Input -->
+      <!-- ① Table Caption Input (Top) -->
       <div style="margin-bottom: 8px;">
-        <label style="display: block; font-size: 11px; font-weight: 700; color: #3c4043; margin-bottom: 2px;">表タイトル (Caption):</label>
-        <input type="text" id="tableCaptionInput" class="form-input" style="font-size: 11.5px; padding: 4px 8px;" value="${escapeHtml(currentTableCaption)}" oninput="onTableCaptionChanged()">
+        <label style="display: block; font-size: 11px; font-weight: 700; color: #3c4043; margin-bottom: 2px;">
+          ① 表タイトル (Caption - 上部配置):
+        </label>
+        <input type="text" id="tableCaptionInput" class="form-input" style="font-size: 11.5px; padding: 4px 8px; font-weight: 600;" value="${escapeHtml(currentTableCaption)}" oninput="onTableCaptionChanged()" placeholder="例: Table 1. Baseline Demographic Characteristics">
       </div>
 
       <!-- Format View Tabs -->
@@ -4005,21 +4008,29 @@ async function renderTablesInspector(container) {
         <button id="tabTableMd" class="proof-view-tab ${currentTableView === 'markdown' ? 'active' : ''}" onclick="switchTableView('markdown')">📋 Markdown</button>
       </div>
 
-      <!-- View Containers -->
-      <div id="tableViewHtmlContainer" class="${currentTableView === 'html' ? '' : 'hidden'}" style="margin-bottom: 10px; max-height: 220px; overflow: auto; background: white; border: 1px solid #dadce0; border-radius: 6px; padding: 8px;">
+      <!-- ② View Containers (Body) -->
+      <div id="tableViewHtmlContainer" class="${currentTableView === 'html' ? '' : 'hidden'}" style="margin-bottom: 8px; max-height: 220px; overflow: auto; background: white; border: 1px solid #dadce0; border-radius: 6px; padding: 8px;">
         ${lastTableResult ? lastTableResult.html_table : '<div style="color:#70757a; font-size:11.5px; text-align:center; padding:20px;">「🚀 学術表を整形＆数値監査」を押すとここに三本線テーブルが表示されます。</div>'}
       </div>
 
-      <div id="tableViewCsvContainer" class="${currentTableView === 'csv' ? '' : 'hidden'}" style="margin-bottom: 10px;">
+      <div id="tableViewCsvContainer" class="${currentTableView === 'csv' ? '' : 'hidden'}" style="margin-bottom: 8px;">
         <textarea id="tableCsvTextarea" class="form-input" style="width: 100%; height: 160px; font-family: 'Roboto Mono', monospace; font-size: 11.5px; line-height: 1.4;" oninput="onTableCsvChanged()" placeholder="CSVデータを貼り付けてください...">${escapeHtml(currentTableCsv)}</textarea>
       </div>
 
-      <div id="tableViewLatexContainer" class="${currentTableView === 'latex' ? '' : 'hidden'}" style="margin-bottom: 10px;">
+      <div id="tableViewLatexContainer" class="${currentTableView === 'latex' ? '' : 'hidden'}" style="margin-bottom: 8px;">
         <textarea id="tableLatexTextarea" class="form-input" style="width: 100%; height: 160px; font-family: 'Roboto Mono', monospace; font-size: 11px; line-height: 1.4; background:#fafafa;" readonly placeholder="LaTeXコードがここに生成されます...">${lastTableResult ? escapeHtml(lastTableResult.latex_table) : ''}</textarea>
       </div>
 
-      <div id="tableViewMdContainer" class="${currentTableView === 'markdown' ? '' : 'hidden'}" style="margin-bottom: 10px;">
+      <div id="tableViewMdContainer" class="${currentTableView === 'markdown' ? '' : 'hidden'}" style="margin-bottom: 8px;">
         <textarea id="tableMdTextarea" class="form-input" style="width: 100%; height: 160px; font-family: 'Roboto Mono', monospace; font-size: 11px; line-height: 1.4; background:#fafafa;" readonly placeholder="Markdown表がここに生成されます...">${lastTableResult ? escapeHtml(lastTableResult.markdown_table) : ''}</textarea>
+      </div>
+
+      <!-- ③ Table Footnote Input (Bottom) -->
+      <div style="margin-bottom: 10px;">
+        <label style="display: block; font-size: 11px; font-weight: 700; color: #3c4043; margin-bottom: 2px;">
+          ③ 脚注・注記・略語 (Footnotes - 下部配置):
+        </label>
+        <textarea id="tableFootnoteInput" class="form-input" style="width: 100%; height: 48px; font-size: 11px; padding: 4px 8px; line-height: 1.4; resize: vertical;" oninput="onTableFootnoteChanged()" placeholder="例: Note: Continuous variables are mean ± SD. Abbreviations: CAD, coronary artery disease.">${escapeHtml(currentTableFootnote)}</textarea>
       </div>
 
       <!-- Action Button -->
@@ -4038,6 +4049,11 @@ async function renderTablesInspector(container) {
 function onTableCaptionChanged() {
   const el = document.getElementById("tableCaptionInput");
   if (el) currentTableCaption = el.value;
+}
+
+function onTableFootnoteChanged() {
+  const el = document.getElementById("tableFootnoteInput");
+  if (el) currentTableFootnote = el.value;
 }
 
 function onTableCsvChanged() {
@@ -4108,6 +4124,7 @@ async function executeTableProcessing() {
       body: JSON.stringify({
         csv: csvText,
         caption: currentTableCaption,
+        footnote: currentTableFootnote,
         manuscript_text: fullManuscriptText
       })
     });
@@ -4123,16 +4140,21 @@ async function executeTableProcessing() {
 
     // Also register or update in registeredTables for Asset Manager
     if (data.markdown_table) {
-      const existing = registeredTables.find(t => t.title === currentTableCaption || t.id === currentTableCaption);
+      const existing = registeredTables.find(t => t.title === currentTableCaption || t.id === currentTableCaption || t.number === (currentTableCaption || '').split('.')[0].trim());
       if (existing) {
         existing.markdown = data.markdown_table;
+        existing.title = currentTableCaption;
         existing.caption = currentTableCaption;
+        existing.footnote = currentTableFootnote;
+        existing.csv = csvText;
       } else {
         registeredTables.push({
           id: `table_${Date.now()}`,
           number: (currentTableCaption || "Table").split(".")[0].trim() || "Table",
           title: currentTableCaption,
           caption: `CSVから生成された学術表 (${data.col_count}列 × ${data.row_count}行)`,
+          footnote: currentTableFootnote,
+          csv: csvText,
           markdown: data.markdown_table
         });
       }
@@ -4295,14 +4317,29 @@ let registeredTables = [
     number: "Table 1",
     title: "Table 1. Baseline Demographic and Clinical Characteristics of the Study Cohort",
     caption: "コホート全体の患者背景・臨床特性表（N=303、群間比較p値付き）",
-    markdown: `**Table 1. Baseline Demographic and Clinical Characteristics of the Study Cohort**\n\n| Characteristic | Overall Cohort (N=303) | Non-CAD (N=164) | CAD (N=139) | p-value |\n| :--- | :---: | :---: | :---: | :---: |\n| Age (years), mean ± SD | 54.4 ± 9.0 | 52.6 ± 9.5 | 56.6 ± 7.9 | <0.001 |\n| Male sex, n (%) | 206 (68.0%) | 92 (56.1%) | 114 (82.0%) | <0.001 |\n| Resting BP (mm Hg), mean ± SD | 131.7 ± 17.6 | 129.2 ± 16.2 | 134.6 ± 18.8 | 0.009 |\n| Serum Cholesterol (mg/dL), mean ± SD | 246.7 ± 51.8 | 242.6 ± 53.5 | 251.5 ± 49.5 | 0.137 |\n| Fasting Blood Sugar > 120 mg/dL, n (%) | 45 (14.9%) | 23 (14.0%) | 22 (15.8%) | 0.781 |\n| Maximum Heart Rate (bpm), mean ± SD | 149.6 ± 22.9 | 158.4 ± 19.2 | 139.3 ± 22.6 | <0.001 |\n| Exercise-induced ST depression, mean ± SD | 1.0 ± 1.2 | 0.6 ± 0.8 | 1.6 ± 1.3 | <0.001 |`
+    footnote: "Note: Continuous variables are reported as mean ± SD and compared using two-tailed Welch's t-test; categorical variables are reported as frequency (%) and compared using Pearson's chi-square test. CAD, coronary artery disease; BP, blood pressure.",
+    csv: `Characteristic,Overall Cohort (N=303),Non-CAD (N=164),CAD (N=139),p-value
+Age (years) mean ± SD,54.4 ± 9.0,52.6 ± 9.5,56.6 ± 7.9,<0.001
+Male sex n (%),206 (68.0%),92 (56.1%),114 (82.0%),<0.001
+Resting BP (mm Hg) mean ± SD,131.7 ± 17.6,129.2 ± 16.2,134.6 ± 18.8,0.009
+Serum Cholesterol (mg/dL) mean ± SD,246.7 ± 51.8,242.6 ± 53.5,251.5 ± 49.5,0.137
+Fasting Blood Sugar > 120 mg/dL n (%),45 (14.9%),23 (14.0%),22 (15.8%),0.781
+Maximum Heart Rate (bpm) mean ± SD,149.6 ± 22.9,158.4 ± 19.2,139.3 ± 22.6,<0.001
+Exercise-induced ST depression mean ± SD,1.0 ± 1.2,0.6 ± 0.8,1.6 ± 1.3,<0.001`,
+    markdown: `**Table 1. Baseline Demographic and Clinical Characteristics of the Study Cohort**\n\n| Characteristic | Overall Cohort (N=303) | Non-CAD (N=164) | CAD (N=139) | p-value |\n| :--- | :---: | :---: | :---: | :---: |\n| Age (years), mean ± SD | 54.4 ± 9.0 | 52.6 ± 9.5 | 56.6 ± 7.9 | <0.001 |\n| Male sex, n (%) | 206 (68.0%) | 92 (56.1%) | 114 (82.0%) | <0.001 |\n| Resting BP (mm Hg), mean ± SD | 131.7 ± 17.6 | 129.2 ± 16.2 | 134.6 ± 18.8 | 0.009 |\n| Serum Cholesterol (mg/dL), mean ± SD | 246.7 ± 51.8 | 242.6 ± 53.5 | 251.5 ± 49.5 | 0.137 |\n| Fasting Blood Sugar > 120 mg/dL, n (%) | 45 (14.9%) | 23 (14.0%) | 22 (15.8%) | 0.781 |\n| Maximum Heart Rate (bpm), mean ± SD | 149.6 ± 22.9 | 158.4 ± 19.2 | 139.3 ± 22.6 | <0.001 |\n| Exercise-induced ST depression, mean ± SD | 1.0 ± 1.2 | 0.6 ± 0.8 | 1.6 ± 1.3 | <0.001 |\n\n*Note: Continuous variables are reported as mean ± SD and compared using two-tailed Welch's t-test; categorical variables are reported as frequency (%) and compared using Pearson's chi-square test. CAD, coronary artery disease; BP, blood pressure.*`
   },
   {
     id: "table_model_comparison",
     number: "Table 2",
     title: "Table 2. Diagnostic Performance Comparison Across Machine Learning Models",
     caption: "5分割交差検証による各機械学習モデルの診断精度比較（Accuracy, Sensitivity, Specificity, F1, ROC-AUC）",
-    markdown: `**Table 2. Diagnostic Performance Comparison Across Machine Learning Models**\n\n| Model | Accuracy (%) | Sensitivity (%) | Specificity (%) | F1-Score | ROC-AUC (95% CI) |\n| :--- | ---: | ---: | ---: | ---: | ---: |\n| LightGBM | 82.5% | 77.0% | 87.2% | 0.801 | 0.903 (0.868–0.933) |\n| Random Forest | 83.8% | 79.1% | 87.8% | 0.818 | 0.907 (0.871–0.936) |\n| SVM (RBF Kernel) | 83.8% | 79.9% | 87.2% | 0.819 | 0.898 (0.861–0.933) |\n| Logistic Regression | 83.2% | 79.9% | 86.0% | 0.813 | 0.909 (0.875–0.940) |`
+    footnote: "Note: All performance metrics represent out-of-fold evaluations under 5-fold cross-validation (mean values with 95% bootstrap confidence intervals for ROC-AUC).",
+    csv: `Model,Accuracy (%),Sensitivity (%),Specificity (%),F1-Score,ROC-AUC (95% CI)
+LightGBM,82.5%,77.0%,87.2%,0.801,0.903 (0.868–0.933)
+Random Forest,83.8%,79.1%,87.8%,0.818,0.907 (0.871–0.936)
+SVM (RBF Kernel),83.8%,79.9%,87.2%,0.819,0.898 (0.861–0.933)
+Logistic Regression,83.2%,79.9%,86.0%,0.813,0.909 (0.875–0.940)`,
+    markdown: `**Table 2. Diagnostic Performance Comparison Across Machine Learning Models**\n\n| Model | Accuracy (%) | Sensitivity (%) | Specificity (%) | F1-Score | ROC-AUC (95% CI) |\n| :--- | ---: | ---: | ---: | ---: | ---: |\n| LightGBM | 82.5% | 77.0% | 87.2% | 0.801 | 0.903 (0.868–0.933) |\n| Random Forest | 83.8% | 79.1% | 87.8% | 0.818 | 0.907 (0.871–0.936) |\n| SVM (RBF Kernel) | 83.8% | 79.9% | 87.2% | 0.819 | 0.898 (0.861–0.933) |\n| Logistic Regression | 83.2% | 79.9% | 86.0% | 0.813 | 0.909 (0.875–0.940) |\n\n*Note: All performance metrics represent out-of-fold evaluations under 5-fold cross-validation (mean values with 95% bootstrap confidence intervals for ROC-AUC).*`
   }
 ];
 
@@ -4459,7 +4496,12 @@ function renderAssetManagerList() {
           </button>
         </div>
 
-        <div>
+        <div style="display:flex; gap:6px; align-items:center;">
+          ${isTable ? `
+            <button class="btn btn-outline btn-sm" onclick="editTableInStudio('${item.id || item.number}')" style="font-size:11.5px; padding:3px 8px; color:#b06000; border-color:#fed7aa; background:#fffaf0; font-weight:700;" title="右パネルの学術表スタジオでタイトル・データ・脚注を再編集">
+              ✏️ 表スタジオで編集
+            </button>
+          ` : ''}
           <button class="btn btn-outline btn-sm" onclick="removeAssetAction('${type}', '${item.id || item.number}')" ${!placedSec ? 'disabled' : ''} style="color:#c5221f; border-color:#fce8e6; background:${placedSec ? '#fef7f6' : '#fafafa'}; font-size:11.5px; padding:3px 8px; font-weight:600;">
             ✕ 本文から外す
           </button>
@@ -4469,6 +4511,54 @@ function renderAssetManagerList() {
 
     container.appendChild(card);
   });
+}
+
+function editTableInStudio(tableId) {
+  const tbl = registeredTables.find(t => t.id === tableId || t.number === tableId || t.title === tableId || (t.title && t.title.includes(tableId)));
+  if (!tbl) {
+    alert("指定された表が見つかりません。");
+    return;
+  }
+
+  // 1. Close Asset Manager Modal
+  closeAssetManagerModal();
+
+  // 2. Populate studio state
+  currentTableCaption = tbl.title || tbl.number;
+  currentTableFootnote = tbl.footnote || "";
+  currentTableCsv = tbl.csv || "";
+
+  // If CSV is empty, try to convert from Markdown table lines
+  if (!currentTableCsv && tbl.markdown) {
+    const lines = tbl.markdown.split("\n");
+    const tblLines = lines.filter(l => l.trim().startsWith("|") && l.trim().endsWith("|"));
+    if (tblLines.length >= 2) {
+      const csvRows = [];
+      tblLines.forEach(l => {
+        const cells = l.split("|").slice(1, -1).map(c => c.trim());
+        if (!cells.every(c => c.replace(/[\-:]/g, "").trim() === "")) {
+          csvRows.push(cells.join(","));
+        }
+      });
+      currentTableCsv = csvRows.join("\n");
+    }
+  }
+
+  // 3. Switch Inspector Tab to 'tables'
+  currentInspectorTab = "tables";
+  document.querySelectorAll(".inspector-tab-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.getAttribute("data-tab") === "tables");
+  });
+
+  const container = document.getElementById("inspectorContentContainer");
+  if (container) {
+    renderTablesInspector(container);
+  }
+
+  // 4. Auto execute processing to render preview
+  executeTableProcessing();
+
+  alert(`📊 「${tbl.number || '表'}」を学術表スタジオに読み込みました！\n上部のタイトル、CSVデータ、下部の脚注を修正し、「挿入 / 更新 ↵」を押すと本文へ即時反映されます。`);
 }
 
 function removeAssetFromSectionText(sec, type, item) {

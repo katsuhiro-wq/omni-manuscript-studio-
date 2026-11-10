@@ -76,7 +76,7 @@ class TableService:
         }
 
     @classmethod
-    def format_three_line_html(cls, headers: List[str], rows: List[List[str]], caption: str = "") -> str:
+    def format_three_line_html(cls, headers: List[str], rows: List[List[str]], caption: str = "", footnote: str = "") -> str:
         """Generates academic 3-line table (booktabs style) in clean HTML with inline CSS."""
         html_lines = []
         html_lines.append('<div class="academic-table-container" style="margin: 14px 0; overflow-x: auto;">')
@@ -105,10 +105,11 @@ class TableService:
             html_lines.append('      </tr>')
         html_lines.append('    </tbody>')
 
-        # Bottom rule
+        # Bottom rule & Footnote
         html_lines.append('    <tfoot>')
         html_lines.append('      <tr style="border-top: 2px solid #202124;">')
-        html_lines.append(f'        <td colspan="{len(headers)}" style="padding: 4px 6px; font-size: 11px; color: #5f6368; font-style: italic;">* Values presented as mean ± SD, percentage (count/total), or p-values. Bold values indicate statistical significance (p < 0.05).</td>')
+        fn_text = footnote.strip() if footnote else "* Values presented as mean ± SD, percentage (count/total), or p-values. Bold values indicate statistical significance (p < 0.05)."
+        html_lines.append(f'        <td colspan="{len(headers)}" style="padding: 6px 10px; font-size: 11px; color: #5f6368; font-style: italic;">{fn_text}</td>')
         html_lines.append('      </tr>')
         html_lines.append('    </tfoot>')
         html_lines.append('  </table>')
@@ -117,8 +118,8 @@ class TableService:
         return "\n".join(html_lines)
 
     @classmethod
-    def format_markdown(cls, headers: List[str], rows: List[List[str]], caption: str = "") -> str:
-        """Generates standard GitHub Flavored Markdown table."""
+    def format_markdown(cls, headers: List[str], rows: List[List[str]], caption: str = "", footnote: str = "") -> str:
+        """Generates standard GitHub Flavored Markdown table with caption above and footnote below."""
         lines = []
         if caption:
             lines.append(f"**{caption}**\n")
@@ -129,6 +130,12 @@ class TableService:
             # Pad row if fewer columns
             padded = r + [""] * (len(headers) - len(r))
             lines.append("| " + " | ".join(padded[:len(headers)]) + " |")
+
+        if footnote:
+            clean_fn = footnote.strip()
+            if not clean_fn.startswith("*"):
+                clean_fn = f"*{clean_fn}*"
+            lines.append(f"\n{clean_fn}")
         
         return "\n".join(lines)
 
@@ -201,19 +208,20 @@ class TableService:
         return findings[:8] # return top concise matches
 
     @classmethod
-    def process_table(cls, raw_csv: str, caption: str = "", manuscript_text: str = "") -> Dict[str, Any]:
+    def process_table(cls, raw_csv: str, caption: str = "", manuscript_text: str = "", footnote: str = "") -> Dict[str, Any]:
         """Full pipeline: parses CSV, formats Markdown/LaTeX/HTML, and audits alignment."""
         parsed = cls.parse_csv(raw_csv)
         headers = parsed["headers"]
         rows = parsed["rows"]
 
-        html_table = cls.format_three_line_html(headers, rows, caption=caption)
-        md_table = cls.format_markdown(headers, rows, caption=caption)
+        html_table = cls.format_three_line_html(headers, rows, caption=caption, footnote=footnote)
+        md_table = cls.format_markdown(headers, rows, caption=caption, footnote=footnote)
         latex_table = cls.format_latex(headers, rows, caption=caption)
         alignment = cls.audit_numerical_alignment(headers, rows, manuscript_text=manuscript_text)
 
         return {
             "title": caption or "Table 1",
+            "footnote": footnote,
             "row_count": len(rows),
             "col_count": len(headers),
             "headers": headers,
