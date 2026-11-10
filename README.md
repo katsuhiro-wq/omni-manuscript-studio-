@@ -5,7 +5,7 @@
 [![Python](https://img.shields.io/badge/Python-3.10%20%7C%203.11%20%7C%203.12-blue.svg)](https://www.python.org/)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![TRIPOD](https://img.shields.io/badge/Compliance-TRIPOD%20%26%20STARD-orange.svg)](https://www.tripod-statement.org/)
-[![Code Health](https://img.shields.io/badge/Health%20Check-36%20Files%20Passed%20(0%20Bugs)-brightgreen.svg)](check_code_health.py)
+[![Code Health](https://img.shields.io/badge/Health%20Check-42%20Files%20Passed%20(37%20Tests%20%7C%200%20Bugs)-brightgreen.svg)](check_code_health.py)
 [![Open Data](https://img.shields.io/badge/Demo-UCI%20Heart%20Disease%20(100%25%20Reproducible)-blueviolet.svg)](demo/README.md)
 
 ---
@@ -96,7 +96,7 @@ pip install -r requirements.txt
 ```
 
 ### 2. ワンコマンド包括的ヘルスチェック
-ターミナルで実行すると、全36ファイルの構文検査、知財プライバシー検証、全25個の単体・統合テストが**約0.25秒**で一括実行されます。
+ターミナルで実行すると、全42ファイルの構文検査、知財プライバシー検証、全37個の単体・統合テストが**約0.8秒**で一括実行されます。
 ```bash
 python3 check_code_health.py
 ```
