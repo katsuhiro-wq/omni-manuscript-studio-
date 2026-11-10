@@ -397,18 +397,75 @@ class ExportService:
         affil_spans = "".join([f"<div class='affiliation'><sup>1</sup> {a.get('affiliation', '')}</div>" for a in authors])
 
         import markdown
+        import re
 
         def render_section_content(raw_text: str) -> str:
             if not raw_text:
                 return ""
-            # Filter out standalone figure markdown to prevent broken preview duplicates
+
+            # 1. Clean standalone figure images and their immediate orphan captions
+            lines = raw_text.split("\n")
             clean_lines = []
-            for l in raw_text.split("\n"):
-                if l.strip().startswith("![") and "](" in l:
+            skip_next_caption = False
+
+            for l in lines:
+                stripped = l.strip()
+                if stripped.startswith("![") and "](" in stripped:
+                    skip_next_caption = True
                     continue
+                if skip_next_caption and (stripped.startswith("*Figure") or stripped.startswith("*図") or (stripped.startswith("*") and stripped.endswith("*"))):
+                    skip_next_caption = False
+                    continue
+                if stripped != "":
+                    skip_next_caption = False
                 clean_lines.append(l)
+
             c_text = "\n".join(clean_lines)
-            return markdown.markdown(c_text, extensions=['tables', 'fenced_code', 'nl2br'])
+            html_content = markdown.markdown(c_text, extensions=['tables', 'fenced_code', 'nl2br'])
+
+            # 2. Package Tables into unified Academic Table Box (Caption + Booktabs Table + Footnote)
+            table_box_pattern = re.compile(
+                r'<p><strong>Table\s+(\d+)[\.:]?(.*?)</strong></p>\s*<table>(.*?)</table>(?:\s*<p><em>(.*?)</em></p>)?',
+                re.DOTALL | re.IGNORECASE
+            )
+
+            def make_table_box(m):
+                num = m.group(1)
+                caption_text = m.group(2).strip()
+                body = m.group(3)
+                fn = m.group(4)
+                fn_html = f'<div class="table-footnote"><em>{fn}</em></div>' if fn else ''
+                return f'''
+                <div class="academic-table-box" id="table-{num}">
+                  <div class="table-caption"><strong>Table {num}.</strong> {caption_text}</div>
+                  <div class="table-scroll-wrapper">
+                    <table class="booktabs-table">
+                      {body}
+                    </table>
+                  </div>
+                  {fn_html}
+                </div>
+                '''
+
+            html_content = table_box_pattern.sub(make_table_box, html_content)
+
+            # 3. Add In-Text Anchors for Table X and Figure X (linking directly to assets)
+            tokens = re.split(r'(<[^>]+>)', html_content)
+            for idx, token in enumerate(tokens):
+                if not token.startswith("<"):
+                    token = re.sub(r'\bTable\s+(\d+)\b', r'<a href="#table-\1" class="in-text-anchor" title="Table \1 へ移動">Table \1</a>', token)
+                    token = re.sub(r'\bFigure\s+(\d+)\b', r'<a href="#figure-\1" class="in-text-anchor" title="Figure \1 へ移動">Figure \1</a>', token)
+                    tokens[idx] = token
+            html_content = "".join(tokens)
+
+            # 4. Remove redundant self-linking inside the table-caption header itself
+            html_content = re.sub(
+                r'<div class="table-caption"><strong><a href="#[^\"]+"[^>]*>(Table\s+\d+)</a>[\.:]?',
+                r'<div class="table-caption"><strong>\1.',
+                html_content
+            )
+
+            return html_content
 
         # Render sections
         sections_html = []
@@ -456,8 +513,11 @@ class ExportService:
                 b64_src = get_figure_base64(filename) if filename else ""
                 img_src = b64_src if b64_src else fig.get("url", "")
 
+                num_match = re.search(r'\d+', str(num))
+                fig_anchor_id = f"figure-{num_match.group(0)}" if num_match else f"figure-{fig.get('id', '1')}"
+
                 figures_html.append(f"""
-                <div class="figure-container">
+                <div class="figure-container" id="{fig_anchor_id}">
                   <div class="figure-img-wrap">
                     <img src="{img_src}" alt="{num}: {title}" class="figure-img">
                   </div>
@@ -624,6 +684,85 @@ class ExportService:
     }}
     .references-list li {{
       margin-bottom: 6px;
+    }}
+    /* Publication-grade Academic Table Box Styles */
+    .academic-table-box {{
+      margin: 24px 0;
+      background: white;
+      border: 1px solid #dadce0;
+      border-radius: 8px;
+      padding: 16px 20px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+      page-break-inside: avoid;
+      scroll-margin-top: 40px;
+    }}
+    .table-caption {{
+      font-size: 13.5px;
+      font-weight: 700;
+      color: #202124;
+      margin-bottom: 12px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid #f1f3f4;
+    }}
+    .table-scroll-wrapper {{
+      overflow-x: auto;
+      margin: 8px 0;
+    }}
+    .booktabs-table {{
+      border-collapse: collapse;
+      width: 100%;
+      margin: 8px 0;
+      font-size: 12.5px;
+      border-top: 2.5px solid #202124;
+      border-bottom: 2.5px solid #202124;
+      page-break-inside: avoid;
+      background: white;
+    }}
+    .booktabs-table th {{
+      border-bottom: 1.5px solid #202124;
+      background: #f8f9fa;
+      font-weight: 700;
+      color: #202124;
+      padding: 8px 12px;
+      text-align: left;
+    }}
+    .booktabs-table td {{
+      border-bottom: 1px solid #e8eaed;
+      padding: 7px 12px;
+      color: #3c4043;
+      vertical-align: top;
+    }}
+    .booktabs-table tr:last-child td {{
+      border-bottom: none;
+    }}
+    .table-footnote {{
+      font-size: 11.5px;
+      color: #5f6368;
+      margin-top: 10px;
+      line-height: 1.5;
+      padding-top: 6px;
+      border-top: 1px dashed #e8eaed;
+    }}
+    /* Dynamic In-Text Anchors for Figures and Tables */
+    .in-text-anchor {{
+      color: #1a73e8;
+      text-decoration: none;
+      font-weight: 600;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: #e8f0fe;
+      border-bottom: 1px solid #c5d9f8;
+      transition: all 0.15s ease;
+      display: inline-block;
+    }}
+    .in-text-anchor:hover {{
+      background: #1a73e8;
+      color: white;
+      border-bottom-color: #1a73e8;
+      text-decoration: none;
+    }}
+    .figure-container {{
+      scroll-margin-top: 40px;
     }}
     table {{
       border-collapse: collapse;

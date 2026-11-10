@@ -33,7 +33,8 @@ class TestProjectStorage(unittest.TestCase):
 
         # 3. Invalid domain should safely fall back to default
         ProjectStorage.set_active_domain_id("non_existent_domain_xyz")
-        self.assertIn(ProjectStorage.get_active_domain_id(), ["medical", "ai_ml", "legal"])
+        valid_domains = [d["id"] for d in ProjectStorage.get_all_domains()]
+        self.assertIn(ProjectStorage.get_active_domain_id(), valid_domains)
 
     def test_manuscript_isolation_between_domains(self):
         """Validates that saving manuscript in domain A does not affect domain B."""

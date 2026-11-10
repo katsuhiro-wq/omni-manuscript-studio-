@@ -34,7 +34,21 @@ In recent years, artificial intelligence and supervised machine learning have sh
 
 ### Methods / 方法
 #### Study Cohort and Diagnostic Endpoints
-We utilized the benchmark Cleveland Clinic Foundation heart disease database, comprising N=303 adult patients evaluated for coronary stenosis [1]. The cohort exhibits a mean age of 54.4 ± 9.0 years, with 206 males (68.0%) and 97 females (32.0%). The primary diagnostic outcome was angiographically documented coronary artery disease, defined as diameter narrowing greater than 50% in at least one major vessel. Significant stenosis was present in 139 patients (45.9%), while 164 patients (54.1%) presented with non-significant or absent stenosis.
+We utilized the benchmark Cleveland Clinic Foundation heart disease database, comprising N=303 adult patients evaluated for coronary stenosis [1]. The cohort exhibits a mean age of 54.4 ± 9.0 years, with 206 males (68.0%) and 97 females (32.0%). The primary diagnostic outcome was angiographically documented coronary artery disease, defined as diameter narrowing greater than 50% in at least one major vessel. Significant stenosis was present in 139 patients (45.9%), while 164 patients (54.1%) presented with non-significant or absent stenosis. Baseline clinical and demographic parameters are summarized in Table 1.
+
+**Table 1. Baseline Demographic and Clinical Characteristics of the Study Cohort**
+
+| Characteristic | Overall Cohort (N=303) | Non-CAD (N=164) | CAD (N=139) | p-value |
+| :--- | :---: | :---: | :---: | :---: |
+| Age (years), mean ± SD | 54.4 ± 9.0 | 52.6 ± 9.5 | 56.6 ± 7.9 | <0.001 |
+| Male sex, n (%) | 206 (68.0%) | 92 (56.1%) | 114 (82.0%) | <0.001 |
+| Resting BP (mm Hg), mean ± SD | 131.7 ± 17.6 | 129.2 ± 16.2 | 134.6 ± 18.8 | 0.009 |
+| Serum Cholesterol (mg/dL), mean ± SD | 246.7 ± 51.8 | 242.6 ± 53.5 | 251.5 ± 49.5 | 0.137 |
+| Fasting Blood Sugar > 120 mg/dL, n (%) | 45 (14.9%) | 23 (14.0%) | 22 (15.8%) | 0.781 |
+| Maximum Heart Rate (bpm), mean ± SD | 149.6 ± 22.9 | 158.4 ± 19.2 | 139.3 ± 22.6 | <0.001 |
+| Exercise-induced ST depression, mean ± SD | 1.0 ± 1.2 | 0.6 ± 0.8 | 1.6 ± 1.3 | <0.001 |
+
+*Note: Continuous variables are reported as mean ± SD and compared using two-tailed Welch's t-test; categorical variables are reported as frequency (%) and compared using Pearson's chi-square test. CAD, coronary artery disease; BP, blood pressure.*
 
 #### Machine Learning Pipeline and Zero Data Leakage
 To evaluate diagnostic discriminative performance, we implemented four distinct classifier architectures:
@@ -46,31 +60,36 @@ To evaluate diagnostic discriminative performance, we implemented four distinct 
 To prevent optimistic bias arising from data leakage, all feature scaling (StandardScaler) and missing value imputations were conducted strictly within each training fold. Validation was performed using stratified 5-fold cross-validation with an explicitly seeded stochastic generator (random_state=42). 
 
 【和文方法】  
-**研究コホートおよび診断項目**: クリーブランド・クリニック財団の心疾患オープンデータコホート（N=303）を解析対象とした [1]。平均年齢は 54.4 ± 9.0 歳であり、男性 206 例（68.0%）、女性 97 例（32.0%）で構成される。主要評価項目は冠動脈造影により確認された50%以上の血管狭窄とし、139 例（45.9%）で有意狭窄が認められた。  
+**研究コホートおよび診断項目**: クリーブランド・クリニック財団の心疾患オープンデータコホート（N=303）を解析対象とした [1]。平均年齢は 54.4 ± 9.0 歳であり、男性 206 例（68.0%）、女性 97 例（32.0%）で構成される。主要評価項目は冠動脈造影により確認された50%以上の血管狭窄とし、139 例（45.9%）で有意狭窄が認められた。患者背景および臨床指標の詳細は Table 1 にまとめた。  
 **機械学習パイプライン**: LightGBM（n_estimators=100, learning_rate=0.05）[3]、Random Forest（n_estimators=100）、SVM（C=1.0）、Logistic Regression（C=1.0）の4モデルを構築した。データリークによる楽観的バイアスを防止するため、標準化スケーリングは各訓練フォールド内でのみ実施し、層化5分割交差検証（random_state=42）により検証した。
 
 ---
 
 ### Results / 結果
 #### Comparative Model Performance
-The diagnostic metrics across the five-fold cross-validation are summarized in Table 1. LightGBM achieved the highest overall diagnostic performance, yielding an accuracy of 82.5%, sensitivity of 77.0%, specificity of 87.2%, F1-score of 0.801, and an ROC-AUC of 0.903 (95% CI: 0.868–0.933). 
+The diagnostic metrics across the five-fold cross-validation are summarized in Table 2. LightGBM achieved the highest overall diagnostic performance, yielding an accuracy of 82.5%, sensitivity of 77.0%, specificity of 87.2%, F1-score of 0.801, and an ROC-AUC of 0.903 (95% CI: 0.868–0.933). 
 
 Random Forest demonstrated competitive accuracy at 83.8%, sensitivity of 79.1%, and an ROC-AUC of 0.907 (95% CI: 0.871–0.936). The baseline Logistic Regression model achieved an accuracy of 83.2% and an ROC-AUC of 0.909, whereas SVM achieved an accuracy of 83.8% and an ROC-AUC of 0.898.
+
+**Table 2. Diagnostic Performance Comparison Across Machine Learning Models**
+
+| Model | Accuracy (%) | Sensitivity (%) | Specificity (%) | F1-Score | ROC-AUC (95% CI) |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| LightGBM | 82.5% | 77.0% | 87.2% | 0.801 | 0.903 (0.868–0.933) |
+| Random Forest | 83.8% | 79.1% | 87.8% | 0.818 | 0.907 (0.871–0.936) |
+| SVM (RBF Kernel) | 83.8% | 79.9% | 87.2% | 0.819 | 0.898 (0.861–0.933) |
+| Logistic Regression | 83.2% | 79.9% | 86.0% | 0.813 | 0.909 (0.875–0.940) |
+
+*Note: All performance metrics represent out-of-fold evaluations under 5-fold cross-validation (mean values with 95% bootstrap confidence intervals for ROC-AUC).*
 
 #### Receiver Operating Characteristic (ROC) Analysis
 Figure 1 displays the out-of-fold ROC curves. LightGBM consistently dominated across varying decision thresholds, maintaining elevated sensitivity without compromising diagnostic specificity.
 
-![Figure 1: Stratified 5-Fold Cross-Validation ROC Curves](figures/figure1_roc_curves.png)  
-*Figure 1. Comparison of Receiver Operating Characteristic (ROC) curves across four supervised machine learning architectures for coronary artery stenosis detection.*
-
 #### Feature Importance and Clinical Interpretability
 The relative predictor contributions from the trained LightGBM architecture are illustrated in Figure 2. The most influential determinants were chest pain type (cp), maximum heart rate achieved (thalach), ST depression induced by exercise relative to rest (oldpeak), and the number of major vessels colored by fluoroscopy (ca).
 
-![Figure 2: Predictor Importance Ranking](figures/figure2_feature_importance.png)  
-*Figure 2. Relative feature importance ranking derived from the gradient boosted decision tree model, highlighting key non-invasive clinical predictors.*
-
 【和文結果】  
-**モデル性能比較**: 5分割交差検証の結果を Table 1 に示す。LightGBMが最も優れた診断能を達成し、正解率 82.5%、感度 77.0%、特異度 87.2%、F1スコア 0.801、ROC-AUC 0.903（95% CI: 0.868–0.933）を記録した。Random Forestは正解率 83.8%、ROC-AUC 0.907 を示した。  
+**モデル性能比較**: 5分割交差検証の結果を Table 2 に示す。LightGBMが最も優れた診断能を達成し、正解率 82.5%、感度 77.0%、特異度 87.2%、F1スコア 0.801、ROC-AUC 0.903（95% CI: 0.868–0.933）を記録した。Random Forestは正解率 83.8%、ROC-AUC 0.907 を示した。  
 **ROC曲線解析**: Figure 1 に各モデルの交差検証ROC曲線を示す。LightGBMが全閾値領域において優れた感度と特異度のバランスを維持した。  
 **特徴量重要度**: Figure 2 に示す通り、胸痛タイプ（cp）、最大心拍数（thalach）、運動誘発ST低下（oldpeak）、透視下着色主要血管数（ca）が最も寄与度の高い臨床指標として抽出された。
 

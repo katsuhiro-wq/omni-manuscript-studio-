@@ -270,14 +270,73 @@ function setViewMode(mode) {
 // Markdown to HTML renderer for Visual Live Preview
 function formatMarkdownToHtml(text) {
   if (!text) return "<span style='color:#999; font-style:italic;'>（本文未入力）</span>";
-  let html = escapeHtml(text);
+  
+  // Clean standalone figure images and orphan captions
+  const rawLines = text.split("\n");
+  const filteredLines = [];
+  let skipNextCap = false;
+  for (const l of rawLines) {
+    const s = l.trim();
+    if (s.startsWith("![") && s.includes("](") && !s.includes("data:image")) {
+      skipNextCap = true;
+      continue;
+    }
+    if (skipNextCap && (s.startsWith("*Figure") || s.startsWith("*図") || (s.startsWith("*") && s.endsWith("*")))) {
+      skipNextCap = false;
+      continue;
+    }
+    if (s !== "") skipNextCap = false;
+    filteredLines.push(l);
+  }
 
-  // Markdown Images: ![alt](url) -> <div class="preview-figure-box">...</div>
-  html = html.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (match, alt, url) => {
-    return `<div style="text-align:center; margin:16px 0; background:#f8f9fa; border:1px solid #dadce0; border-radius:8px; padding:12px; box-shadow:0 1px 3px rgba(0,0,0,0.05);">
-      <img src="${url}" alt="${alt}" style="max-width:100%; max-height:300px; object-fit:contain; border-radius:4px;">
-      <div style="font-size:12px; font-weight:600; color:#3c4043; margin-top:8px;">${alt}</div>
-    </div>`;
+  let html = escapeHtml(filteredLines.join("\n"));
+
+  // Parse Markdown Tables before paragraph splitting
+  // Detect Table with optional **Table X** caption above and *Note* below
+  const tableRegex = /(?:(\*\*Table\s+\d+[\.:]?[^\*\n]*\*\*)\s*\n+)?((?:\|[^\n]+\|\s*\n)+)(?:\s*(\*[^\*\n]+\*))?/gi;
+  html = html.replace(tableRegex, (match, captionMd, tblBodyMd, noteMd) => {
+    let capHtml = "";
+    let tblId = "";
+    if (captionMd) {
+      const capText = captionMd.replace(/\*\*/g, '').trim();
+      const numMatch = capText.match(/Table\s+(\d+)/i);
+      tblId = numMatch ? `table-${numMatch[1]}` : "";
+      capHtml = `<div class="table-caption" style="font-size:13px; font-weight:700; color:#202124; margin-bottom:8px; border-bottom:1px solid #f1f3f4; padding-bottom:4px;">${escapeHtml(capText)}</div>`;
+    }
+
+    const rows = tblBodyMd.trim().split("\n").map(r => r.trim()).filter(r => r.startsWith("|") && r.endsWith("|"));
+    let tblHtml = "";
+    if (rows.length >= 2) {
+      let isHeader = true;
+      let thead = "";
+      let tbody = "";
+
+      for (let rIdx = 0; rIdx < rows.length; rIdx++) {
+        const row = rows[rIdx];
+        const cells = row.split("|").slice(1, -1).map(c => c.trim());
+        // Skip divider line
+        if (cells.every(c => c.replace(/[\-:]/g, '').trim() === '')) {
+          isHeader = false;
+          continue;
+        }
+
+        if (isHeader) {
+          thead += `<tr>${cells.map(c => `<th style="padding:6px 10px; border-bottom:1.5px solid #202124; background:#f8f9fa; font-weight:700; font-size:12px; text-align:left;">${c}</th>`).join('')}</tr>`;
+        } else {
+          tbody += `<tr>${cells.map(c => `<td style="padding:6px 10px; border-bottom:1px solid #e8eaed; font-size:12px; color:#3c4043;">${c}</td>`).join('')}</tr>`;
+        }
+      }
+
+      tblHtml = `<div style="overflow-x:auto;"><table style="border-collapse:collapse; width:100%; border-top:2px solid #202124; border-bottom:2px solid #202124; background:white; margin:6px 0;"><thead>${thead}</thead><tbody>${tbody}</tbody></table></div>`;
+    }
+
+    let noteHtml = "";
+    if (noteMd) {
+      const noteText = noteMd.replace(/^\*|\*$/g, '').trim();
+      noteHtml = `<div class="table-footnote" style="font-size:11.5px; color:#5f6368; margin-top:8px; font-style:italic;">${escapeHtml(noteText)}</div>`;
+    }
+
+    return `<div class="academic-table-box" ${tblId ? `id="${tblId}"` : ''} style="margin:18px 0; background:#ffffff; border:1px solid #dadce0; border-radius:6px; padding:14px; box-shadow:0 1px 2px rgba(0,0,0,0.04);">${capHtml}${tblHtml}${noteHtml}</div>`;
   });
 
   // Citations: [1], [2-4], [5]
@@ -294,6 +353,10 @@ function formatMarkdownToHtml(text) {
       }
     });
   }
+
+  // In-Text Anchors for Table X and Figure X (excluding within tags)
+  html = html.replace(/\bTable\s+(\d+)\b/g, '<a href="#table-$1" class="in-text-anchor" style="color:#1a73e8; text-decoration:none; font-weight:700; background:#e8f0fe; padding:1px 4px; border-radius:3px;">Table $1</a>');
+  html = html.replace(/\bFigure\s+(\d+)\b/g, '<a href="#figure-$1" class="in-text-anchor" style="color:#1a73e8; text-decoration:none; font-weight:700; background:#e8f0fe; padding:1px 4px; border-radius:3px;">Figure $1</a>');
 
   // Bold: **text**
   html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
