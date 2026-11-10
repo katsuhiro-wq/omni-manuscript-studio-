@@ -161,8 +161,9 @@ def import_references():
     if not parsed_refs:
         return jsonify({"error": "Failed to parse any valid references. Please ensure standard BibTeX, RIS, or JSON format."}), 400
 
-    current_refs = get_current_references()
-    max_id = max([r.get("id", 0) for r in current_refs], default=0)
+    domain_id = get_current_domain_id()
+    current_refs = ProjectStorage.get_references(domain_id)
+    max_id = max([r.get("id", 0) for r in current_refs if isinstance(r.get("id"), int)], default=0)
 
     added = []
     for r in parsed_refs:
@@ -171,9 +172,14 @@ def import_references():
         current_refs.append(r)
         added.append(r)
 
+    ProjectStorage.save_references(current_refs, domain_id)
+
     import json
-    with open(REFERENCES_FILE, "w", encoding="utf-8") as f:
-        json.dump(current_refs, f, ensure_ascii=False, indent=2)
+    try:
+        with open(REFERENCES_FILE, "w", encoding="utf-8") as f:
+            json.dump(current_refs, f, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
 
     return jsonify({
         "status": "success",

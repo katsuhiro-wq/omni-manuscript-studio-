@@ -18,6 +18,8 @@ class ImportService:
     @staticmethod
     def parse_oms_project(content_bytes: bytes) -> Dict[str, Any]:
         """Parses an exported .oms (JSON) project backup."""
+        if isinstance(content_bytes, str):
+            content_bytes = content_bytes.encode("utf-8")
         text = content_bytes.decode("utf-8")
         data = json.loads(text)
         
@@ -87,6 +89,8 @@ class ImportService:
     @staticmethod
     def parse_markdown(content_bytes: bytes) -> Dict[str, Any]:
         """Parses a Markdown (.md) or Plain Text (.txt) file into structured sections."""
+        if isinstance(content_bytes, str):
+            content_bytes = content_bytes.encode("utf-8")
         text = content_bytes.decode("utf-8", errors="replace")
         lines = text.splitlines()
 

@@ -119,6 +119,72 @@ def get_references():
     return jsonify(refs)
 
 
+@manuscript_bp.route("/api/references/add", methods=["POST"])
+def add_reference():
+    """Adds a single reference item to active project library."""
+    item = request.get_json() or {}
+    if not item or not (item.get("title") or item.get("doi") or item.get("pmid")):
+        return jsonify({"error": "有効な文献情報（タイトル、DOI、PMIDのいずれか）が必要です。"}), 400
+
+    domain_id = ProjectStorage.get_active_domain_id()
+    current_refs = ProjectStorage.get_references(domain_id)
+
+    # Check for duplicate by DOI or PMID or Title
+    target_doi = (item.get("doi") or "").strip().lower()
+    target_pmid = str(item.get("pmid") or "").strip()
+    target_title = (item.get("title") or "").strip().lower()
+
+    duplicate = None
+    for r in current_refs:
+        r_doi = (r.get("doi") or "").strip().lower()
+        r_pmid = str(r.get("pmid") or "").strip()
+        r_title = (r.get("title") or "").strip().lower()
+
+        if target_doi and r_doi == target_doi:
+            duplicate = r
+            break
+        if target_pmid and r_pmid == target_pmid:
+            duplicate = r
+            break
+        if target_title and r_title == target_title:
+            duplicate = r
+            break
+
+    if duplicate:
+        return jsonify({
+            "status": "exists",
+            "message": f"この文献は既にライブラリに登録されています（ID: {duplicate.get('id', '?')}）",
+            "reference": duplicate,
+            "total_references": len(current_refs)
+        }), 200
+
+    # Assign new ID
+    max_id = max([r.get("id", 0) for r in current_refs if isinstance(r.get("id"), int)], default=0)
+    new_ref = dict(item)
+    new_ref["id"] = max_id + 1
+
+    current_refs.append(new_ref)
+    ProjectStorage.save_references(current_refs, domain_id)
+
+    # Legacy copy for export
+    try:
+        with open(REFERENCES_FILE, "w", encoding="utf-8") as f:
+            json.dump(current_refs, f, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
+
+    from app.routes.audit import record_audit_entry
+    ref_title = new_ref.get("title", "")
+    record_audit_entry("📚 文献追加 (Add Reference)", f"タイトル: {ref_title[:50]} (ID: {new_ref['id']})", user="author")
+
+    return jsonify({
+        "status": "success",
+        "message": f"文献「{ref_title}」を正常にライブラリへ追加しました。",
+        "reference": new_ref,
+        "total_references": len(current_refs)
+    }), 201
+
+
 @manuscript_bp.route("/api/manuscript/reset_sample", methods=["POST"])
 def reset_to_sample():
     """Resets active manuscript and references to current domain's pristine defaults."""

@@ -54,6 +54,32 @@ class TestApiEndpoints(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res.mimetype, "application/json")
 
+    def test_add_reference_api(self):
+        """Validates adding a new reference and duplicate detection."""
+        # 1. Add valid new reference
+        new_ref = {
+            "title": "Automated Acoustic Screening of Arteriovenous Shunts",
+            "authors": ["Tanaka K", "Sato M"],
+            "journal": "J Vasc Access",
+            "year": 2026,
+            "doi": "10.1177/1129729826001001"
+        }
+        res = self.client.post("/api/references/add", json=new_ref)
+        self.assertIn(res.status_code, [200, 201])
+        data = res.get_json()
+        self.assertIn(data["status"], ["success", "exists"])
+        self.assertIn("reference", data)
+
+        # 2. Add duplicate by DOI -> should return exists
+        res_dup = self.client.post("/api/references/add", json=new_ref)
+        self.assertEqual(res_dup.status_code, 200)
+        data_dup = res_dup.get_json()
+        self.assertEqual(data_dup["status"], "exists")
+
+        # 3. Add invalid reference (empty) -> should return 400
+        res_bad = self.client.post("/api/references/add", json={})
+        self.assertEqual(res_bad.status_code, 400)
+
 
 if __name__ == "__main__":
     unittest.main()

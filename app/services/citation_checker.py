@@ -103,7 +103,7 @@ class CitationChecker:
         paragraphs = text.split("\n")
         
         claim_patterns = [
-            re.compile(r'\b\d+(\.\d+)?%\b'),
+            re.compile(r'\b\d+(\.\d+)?%(?!\w)'),
             re.compile(r'\b(reported|demonstrated|indicated|found that|associated with|failure rate)\b', re.IGNORECASE),
             re.compile(r'\b(accounts for|prevalent|guidelines recommend|established that|held that)\b', re.IGNORECASE)
         ]

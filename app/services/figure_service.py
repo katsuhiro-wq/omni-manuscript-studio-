@@ -106,7 +106,8 @@ class FigureService:
         import numpy as np
 
         filename = f"synthetic_demo_benchmark_{domain_id}_{int(os.times().elapsed)}.png"
-        filepath = UPLOADS_DIR / filename
+        project_up_dir = ProjectStorage.get_uploads_dir(domain_id)
+        filepath = project_up_dir / filename
 
         fig, ax = plt.subplots(figsize=(6, 4.5), dpi=100)
         
@@ -125,6 +126,14 @@ class FigureService:
 
         plt.tight_layout()
         plt.savefig(str(filepath), format="png")
+        
+        # Also copy to legacy UPLOADS_DIR if different
+        if filepath.resolve() != (UPLOADS_DIR / filename).resolve():
+            try:
+                shutil.copy(str(filepath), str(UPLOADS_DIR / filename))
+            except Exception:
+                pass
+
         plt.close(fig)
 
         fig_data = {

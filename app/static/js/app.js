@@ -411,13 +411,9 @@ function renderManuscriptEditor() {
           <span>📄</span> ${escapeHtml(headingText)}
         </div>
         <div class="section-tools">
-          <button class="btn btn-outline btn-sm" onclick="openProofreadingStudio('${sec.id}')" title="このセクションを学術トーン・語彙・差分比較で添削" style="border-color:#1a73e8; color:#1a73e8; font-weight:700; background:#e8f0fe;">✨ 学術添削</button>
-          <button class="btn btn-outline btn-sm" onclick="openAnnotationModal('${sec.id}')" title="このセクションに校正マーキング・修正提案を作成" style="border-color:#5f6368; color:#3c4043; font-weight:600;">📝 修正マーキング</button>
-          <button class="btn btn-outline btn-sm" onclick="openInsertFigureModal('${sec.id}')" title="このセクションに図表（Figure）を挿入">🖼️ 図表挿入</button>
-          <button class="btn btn-outline btn-sm" onclick="openAssetManagerModal()" title="すべての図表や表の配置先を一括管理・自由に入れ替え・解除" style="border-color:#1a73e8; color:#1a73e8; font-weight:700; background:#f0f6ff;">🎛️ 図表・表 管理</button>
-          <button class="btn btn-outline btn-sm" onclick="refineSection('${sec.id}', 'ama_polish')" title="格調高い学術スタイルに推敲">✨ 学術推敲</button>
-          <button class="btn btn-outline btn-sm" onclick="refineSection('${sec.id}', 'concise')" title="意味を保ったまま英文を約20%簡潔化">✂️ 20%簡潔化</button>
-          <button class="btn btn-outline btn-sm" onclick="refineSection('${sec.id}', 'tripod_audit')" title="再現性・報告規定チェック">📊 規定監査</button>
+          <button class="btn btn-outline btn-sm" onclick="openProofreadingStudio('${sec.id}')" title="このセクションを学術トーン・客観性・簡潔化・能動態・ビジュアル差分で添削" style="border-color:#1a73e8; color:#1a73e8; font-weight:700; background:#e8f0fe;">✨ 学術添削</button>
+          <button class="btn btn-outline btn-sm" onclick="openAssetManagerModal('${sec.id}')" title="このセクションへの図表（Figure）や表（Table）の配置・一括管理" style="border-color:#137333; color:#137333; font-weight:700; background:#e6f4ea;">🎛️ 図表・表 管理</button>
+          <button class="btn btn-outline btn-sm" onclick="openAnnotationModal('${sec.id}')" title="このセクションに校正マーキング・修正指示を作成" style="border-color:#5f6368; color:#3c4043; font-weight:600;">📝 修正マーキング</button>
         </div>
       </div>
       ${bodyHtml}
@@ -698,8 +694,8 @@ async function renderFiguresInspector(container) {
             <button class="btn btn-primary btn-sm" onclick="auditFigureLive('${fig.id}', '${escapeHtml(fig.number)}')">
               🔍 整合性照合 (Gemini Vision)
             </button>
-            <button class="btn btn-outline btn-sm" style="color:#1a73e8; border-color:#c5d9f8;" onclick="openInsertFigureModal()">
-              📋 本文に挿入
+            <button class="btn btn-outline btn-sm" style="color:#1a73e8; border-color:#c5d9f8;" onclick="openAssetManagerModal()" title="図表・表 本文配置マネージャーを開く">
+              🎛️ 本文配置マネージャー
             </button>
           </div>
           <button class="btn btn-outline btn-sm" style="color:#d93025; border-color:#fad2cf;" onclick="deleteFigure('${fig.id}', '${escapeHtml(fig.title || fig.number)}')">
@@ -1088,10 +1084,13 @@ async function addReferenceToLibrary(item) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(item)
     });
+    const data = await res.json();
     if (res.ok) {
-      alert(`文献「${item.title}」をライブラリに追加しました！`);
+      alert(data.message || `文献「${item.title}」をライブラリに追加しました！`);
       await loadReferences();
       renderInspectorContent();
+    } else {
+      alert("文献追加エラー: " + (data.error || res.statusText));
     }
   } catch (err) {
     alert("追加失敗: " + err.message);
@@ -1498,59 +1497,13 @@ function escapeHtml(str) {
 // Figure Insertion Modal & Helpers
 let currentTargetSectionId = null;
 
+// Backwards-compatible alias: redirects to Asset Placement Manager
 async function openInsertFigureModal(sectionId = null) {
-  currentTargetSectionId = sectionId;
-  const modal = document.getElementById("insertFigureModal");
-  const listContainer = document.getElementById("insertFigureListContainer");
-  if (!modal || !listContainer) return;
-
-  listContainer.innerHTML = `<div style="font-size:12px; color:#666; padding:12px;"><span class="spinner" style="border-top-color:#1a73e8;"></span> 登録済み図表を読み込み中...</div>`;
-  modal.classList.remove("hidden");
-
-  try {
-    const res = await fetch("/api/figures");
-    const figures = await res.json();
-
-    if (!figures || figures.length === 0) {
-      listContainer.innerHTML = `
-        <div style="background:#f8f9fa; border:1px dashed #dadce0; border-radius:8px; padding:24px; text-align:center; color:#5f6368; font-size:12.5px;">
-          <div style="font-size:26px; margin-bottom:8px;">🖼️</div>
-          <strong>利用可能な図表がまだ登録されていません</strong>
-          <p style="margin-top:6px; line-height:1.5;">右側パネルの「🖼️ 図表・画像照合」タブからお好みの画像をアップロードするか、<br>「🧪 テスト用合成ダミー図表を生成」をクリックして図表を作成してください。</p>
-        </div>
-      `;
-      return;
-    }
-
-    listContainer.innerHTML = "";
-    figures.forEach(fig => {
-      const item = document.createElement("div");
-      item.style = "display:flex; gap:12px; align-items:center; background:#ffffff; border:1px solid #dadce0; border-radius:8px; padding:12px; margin-bottom:10px; cursor:pointer; transition:all 0.15s ease; box-shadow:0 1px 2px rgba(0,0,0,0.04);";
-      item.onmouseover = () => { item.style.borderColor = "#1a73e8"; item.style.background = "#f8fafd"; };
-      item.onmouseout = () => { item.style.borderColor = "#dadce0"; item.style.background = "#ffffff"; };
-      item.onclick = () => insertFigureIntoSection(fig, currentTargetSectionId);
-
-      item.innerHTML = `
-        <div style="width:80px; height:60px; background:#f1f3f4; border:1px solid #e0e0e0; border-radius:4px; display:flex; align-items:center; justify-content:center; overflow:hidden; flex-shrink:0;">
-          <img src="${fig.url}" style="max-width:100%; max-height:100%; object-fit:contain;" alt="${escapeHtml(fig.title)}">
-        </div>
-        <div style="flex:1;">
-          <div style="font-weight:700; font-size:13.5px; color:#1a73e8;">${escapeHtml(fig.number || 'Figure')} — ${escapeHtml(fig.title || '')}</div>
-          <div style="font-size:11.5px; color:#5f6368; line-height:1.4; margin-top:3px;">${escapeHtml(fig.caption || 'キャプションなし')}</div>
-        </div>
-        <button class="btn btn-primary btn-sm" style="pointer-events:none; white-space:nowrap;">本文に挿入 ↵</button>
-      `;
-      listContainer.appendChild(item);
-    });
-  } catch (err) {
-    listContainer.innerHTML = `<div style="color:red; font-size:12px; padding:10px;">図表一覧の取得エラー: ${escapeHtml(err.message)}</div>`;
-  }
+  return openAssetManagerModal(sectionId);
 }
 
 function closeInsertFigureModal() {
-  const modal = document.getElementById("insertFigureModal");
-  if (modal) modal.classList.add("hidden");
-  currentTargetSectionId = null;
+  return closeAssetManagerModal();
 }
 
 function insertFigureIntoSection(fig, sectionId) {
@@ -4268,14 +4221,6 @@ function insertTableIntoChosenSection() {
   alert(`🎉 セクション「${targetSec.heading}」に表を反映・保存しました！\n重複なしで配置を管理できます。`);
 }
 
-function insertTableIntoResultsSection() {
-  insertTableIntoChosenSection();
-}
-
-function removeTableFromSection(sectionId) {
-  openAssetManagerModal();
-}
-
 /* ==========================================================================
    Figure & Table Asset Placement Manager (Asset Placement Manager)
    ========================================================================== */
@@ -4299,8 +4244,10 @@ let registeredTables = [
 ];
 
 let cachedFiguresList = [];
+let targetPresetSectionId = null;
 
-async function openAssetManagerModal() {
+async function openAssetManagerModal(preselectedSectionId = null) {
+  targetPresetSectionId = preselectedSectionId;
   const modal = document.getElementById("assetManagerModal");
   if (!modal) return;
   modal.classList.remove("hidden");
@@ -4439,7 +4386,7 @@ function renderAssetManagerList() {
           <label style="font-size:11.5px; font-weight:600; color:#3c4043;">配置先セクション:</label>
           <select id="sel-target-${type}-${item.id || item.number}" class="form-input" style="font-size:12px; padding:3px 8px; width:auto; background:white;">
             ${sections.map(s => `
-              <option value="${s.id}" ${s.id === placedSecId ? 'selected' : (s.id === 'methods' && isTable && title.includes('Baseline') ? 'selected' : (s.id === 'results' && !title.includes('Baseline') ? 'selected' : ''))}>
+              <option value="${s.id}" ${s.id === placedSecId ? 'selected' : (targetPresetSectionId && !placedSecId && s.id === targetPresetSectionId ? 'selected' : (s.id === 'methods' && isTable && title.includes('Baseline') ? 'selected' : (s.id === 'results' && !title.includes('Baseline') ? 'selected' : '')))}>
                 ${escapeHtml(s.heading || s.id)}
               </option>
             `).join('')}
