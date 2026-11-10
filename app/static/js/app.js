@@ -1578,36 +1578,93 @@ function insertFigureIntoSection(fig, sectionId) {
 
   const enTextarea = document.getElementById(`textarea-en-${sectionId}`);
   const jaTextarea = document.getElementById(`textarea-ja-${sectionId}`);
+  const figNum = fig.number || 'Figure';
+  const figTitle = fig.title || '';
+  const figCaption = fig.caption || figTitle;
+  const figUrl = fig.url || '';
 
-  const mdSnippetEn = `\n\n![${fig.number || 'Figure'}: ${fig.title || ''}](${fig.url})\n*${fig.number || 'Figure'}. ${fig.caption || fig.title || ''}*\n`;
-  const mdSnippetJa = `\n\n![${fig.number || 'Figure'}: ${fig.title || ''}](${fig.url})\n*${fig.number || 'Figure'}. ${fig.caption || fig.title || ''}*\n`;
+  const mdSnippetEn = `\n\n![${figNum}: ${figTitle}](${figUrl})\n*${figNum}. ${figCaption}*\n`;
+  const mdSnippetJa = `\n\n![${figNum}: ${figTitle}](${figUrl})\n*${figNum}. ${figCaption}*\n`;
 
-  if (enTextarea) {
-    enTextarea.value += mdSnippetEn;
-  }
-  if (jaTextarea) {
-    jaTextarea.value += mdSnippetJa;
-  }
-
-  // Update in-memory manuscriptData
+  // Update in-memory manuscriptData with deduplication
   if (manuscriptData && manuscriptData.sections) {
     const secObj = manuscriptData.sections.find(s => s.id === sectionId);
     if (secObj) {
-      secObj.text = (secObj.text || '') + mdSnippetEn;
-      if (secObj.text_ja !== undefined) {
-        secObj.text_ja = (secObj.text_ja || '') + mdSnippetJa;
+      let text = secObj.text || '';
+      
+      // Check if figure already exists in text (by URL or Figure number)
+      const numMatch = figNum.match(/\d+/);
+      const digit = numMatch ? numMatch[0] : '';
+      const hasUrl = figUrl && text.includes(figUrl);
+      const hasFigureNum = digit && (text.includes(`![Figure ${digit}:`) || text.includes(`*Figure ${digit}.`));
+
+      if (hasUrl || hasFigureNum) {
+        // Smart replace of existing snippet
+        const lines = text.split("\n");
+        let startIdx = -1;
+        let endIdx = -1;
+        for (let i = 0; i < lines.length; i++) {
+          const l = lines[i].trim();
+          if ((figUrl && l.includes(figUrl)) || (digit && l.startsWith(`![Figure ${digit}:`)) || (digit && l.startsWith(`*Figure ${digit}.`))) {
+            startIdx = (i > 0 && lines[i - 1].trim().startsWith("![")) ? i - 1 : i;
+            let j = i + 1;
+            while (j < lines.length) {
+              const nl = lines[j].trim();
+              if (nl.startsWith("*Figure") || nl.startsWith("![Figure") || nl === "") {
+                j++;
+              } else {
+                break;
+              }
+            }
+            endIdx = j;
+            break;
+          }
+        }
+        if (startIdx !== -1 && endIdx !== -1) {
+          const before = lines.slice(0, startIdx).join("\n").trimRight();
+          const after = lines.slice(endIdx).join("\n").trimLeft();
+          secObj.text = before + (before ? "\n\n" : "") + mdSnippetEn.trim() + (after ? "\n\n" + after : "");
+        } else {
+          secObj.text = text.trimRight() + mdSnippetEn;
+        }
+      } else {
+        // Intelligent placement: If figure corresponds to a subsection, place under that subsection
+        let placed = false;
+        if (digit === '1' && text.includes('Receiver Operating Characteristic')) {
+          const idx = text.indexOf('Receiver Operating Characteristic');
+          const nextPara = text.indexOf('\n\n', idx);
+          if (nextPara !== -1) {
+            secObj.text = text.slice(0, nextPara) + mdSnippetEn + text.slice(nextPara);
+            placed = true;
+          }
+        } else if (digit === '2' && text.includes('Feature Importance')) {
+          const idx = text.indexOf('Feature Importance');
+          const nextPara = text.indexOf('\n\n', idx);
+          if (nextPara !== -1) {
+            secObj.text = text.slice(0, nextPara) + mdSnippetEn + text.slice(nextPara);
+            placed = true;
+          }
+        }
+        if (!placed) {
+          secObj.text = text.trimRight() + mdSnippetEn;
+        }
+      }
+
+      if (enTextarea) {
+        enTextarea.value = secObj.text;
       }
     }
   }
 
   markUnsaved();
+  saveCurrentManuscript();
   closeInsertFigureModal();
 
   if (currentViewMode === "preview") {
     renderManuscriptEditor();
   }
 
-  alert(`図表『${fig.number || 'Figure'}』を ${sectionId} セクションに挿入しました！\n「👁️ 図表プレビュー」タブで確認し、「💾 原稿を保存」で変更を確定できます。`);
+  alert(`図表『${figNum}』を ${sectionId} セクションに重複なく反映・配置しました！\n「👁️ 図表プレビュー」タブで確認できます。`);
 }
 
 /* ==========================================================================
@@ -4262,35 +4319,96 @@ function insertTableIntoChosenSection() {
   const tableTitle = (currentTableCaption || "").trim();
   const existingText = targetSec.text || "";
 
+  // Extract table headers from new markdown to identify matching tables
+  const lines = lastTableResult.markdown_table.trim().split("\n");
+  const headerLine = lines.find(l => l.trim().startsWith("|") && !l.includes("---"));
+  const headerKeywords = headerLine ? headerLine.split("|").map(s => s.trim().toLowerCase()).filter(s => s.length > 2) : [];
+
+  // Check if Table title or table number (e.g. "Table 1" or "Table 2") matches
+  const tableNumMatch = tableTitle.match(/Table\s+(\d+)/i);
+  const tablePrefix = tableNumMatch ? tableNumMatch[0] : "";
+
   let updatedText = "";
-  // Check if existing table title matches
-  if (tableTitle && existingText.includes(tableTitle)) {
-    const titleIdx = existingText.indexOf(tableTitle);
-    let startIdx = titleIdx;
-    if (existingText.substring(Math.max(0, titleIdx - 4), titleIdx).includes("**")) {
-      startIdx = existingText.lastIndexOf("**", titleIdx);
-      if (startIdx === -1) startIdx = titleIdx;
-    }
-    const afterTitle = existingText.substring(titleIdx);
-    const pipeIdx = afterTitle.indexOf("|");
-    if (pipeIdx !== -1) {
-      const rest = afterTitle.substring(pipeIdx);
-      const lines = rest.split("\n");
-      let tableEndOffset = 0;
-      for (const line of lines) {
-        if (line.trim().startsWith("|") || line.trim() === "") {
-          tableEndOffset += line.length + 1;
+  
+  // Strategy: Find existing table in target section by Title, Table Number, or Column Headers
+  const sectionLines = existingText.split("\n");
+  let foundStartIdx = -1;
+  let foundEndIdx = -1;
+
+  for (let i = 0; i < sectionLines.length; i++) {
+    const line = sectionLines[i].trim();
+    const isTitleMatch = tableTitle && line.includes(tableTitle);
+    const isPrefixMatch = tablePrefix && (line.startsWith(`**${tablePrefix}`) || line.startsWith(tablePrefix));
+    const isHeaderMatch = headerKeywords.length >= 2 && headerKeywords.filter(k => line.toLowerCase().includes(k)).length >= 2;
+
+    if (isTitleMatch || isPrefixMatch || isHeaderMatch) {
+      foundStartIdx = i;
+      // If we matched on header line without title, check if immediately preceding line was a title/bold caption
+      if (isHeaderMatch && !isTitleMatch && !isPrefixMatch && i > 0) {
+        const prevLine = sectionLines[i - 1].trim();
+        if (prevLine.startsWith("**Table") || prevLine.startsWith("Table")) {
+          foundStartIdx = i - 1;
+        }
+      }
+
+      // Find where this table ends (end of table pipe rows, blank lines, followed by optional *Note: ...*)
+      let j = i + 1;
+      while (j < sectionLines.length) {
+        const nextLine = sectionLines[j].trim();
+        if (nextLine.startsWith("|") || nextLine === "") {
+          j++;
+        } else if (nextLine.startsWith("*Note:") || nextLine.startsWith("_Note:") || nextLine.startsWith("Note:")) {
+          j++; // Include note
+          break;
         } else {
           break;
         }
       }
-      const endIdx = titleIdx + pipeIdx + tableEndOffset;
-      updatedText = existingText.substring(0, startIdx).trimRight() + tableMd + existingText.substring(endIdx).trimLeft();
+      foundEndIdx = j;
+      break;
     }
   }
 
-  if (!updatedText) {
+  if (foundStartIdx !== -1 && foundEndIdx !== -1) {
+    // Replace the existing table in place cleanly!
+    const before = sectionLines.slice(0, foundStartIdx).join("\n").trimRight();
+    const after = sectionLines.slice(foundEndIdx).join("\n").trimLeft();
+    updatedText = before + (before ? "\n\n" : "") + lastTableResult.markdown_table.trim() + (after ? "\n\n" + after : "");
+  } else {
+    // No matching table found: Append cleanly
     updatedText = existingText.trimRight() + tableMd;
+  }
+
+  // Also remove duplicate occurrences of this table from ALL OTHER sections if moved
+  if (manuscriptData && manuscriptData.sections && tablePrefix) {
+    manuscriptData.sections.forEach(sec => {
+      if (sec.id !== targetSec.id && sec.text && (sec.text.includes(`**${tablePrefix}`) || sec.text.includes(tablePrefix))) {
+        const sLines = sec.text.split("\n");
+        let sStart = -1, sEnd = -1;
+        for (let i = 0; i < sLines.length; i++) {
+          if (sLines[i].includes(`**${tablePrefix}`) || sLines[i].startsWith(tablePrefix)) {
+            sStart = i;
+            let j = i + 1;
+            while (j < sLines.length) {
+              const nl = sLines[j].trim();
+              if (nl.startsWith("|") || nl === "" || nl.startsWith("*Note:") || nl.startsWith("Note:")) {
+                j++;
+              } else {
+                break;
+              }
+            }
+            sEnd = j;
+            break;
+          }
+        }
+        if (sStart !== -1 && sEnd !== -1) {
+          const cleanText = sLines.slice(0, sStart).join("\n").trimRight() + "\n\n" + sLines.slice(sEnd).join("\n").trimLeft();
+          sec.text = cleanText.trim();
+          const otherTa = document.getElementById(`textarea-en-${sec.id}`);
+          if (otherTa) otherTa.value = sec.text;
+        }
+      }
+    });
   }
 
   targetSec.text = updatedText;
@@ -4305,6 +4423,7 @@ function insertTableIntoChosenSection() {
 
   alert(`🎉 セクション「${targetSec.heading}」に表を反映・保存しました！\n重複なしで配置を管理できます。`);
 }
+
 
 /* ==========================================================================
    Figure & Table Asset Placement Manager (Asset Placement Manager)
