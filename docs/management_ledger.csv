@@ -13,3 +13,10 @@ OMS-011,2026-11-07,09823c8,ストレージ汎用化,"汎用ローカルファイ
 OMS-012,2026-11-07,fd42279,コード監査プラグイン,"コードエラーチェック＆再現性検証（Code Inspector）プラグイン実装（AST構文解析、データリーク検出、乱数シード監査、Methodsパラメータ突合、Jupyter自動抽出）","app/routes/code_inspector.py, app/services/code_inspector_service.py, app/static/js/app.js, app/templates/index.html",構文・リーク・突合テスト合格,完了
 OMS-013,2026-11-07,9b7c4d9,コードヘルス体制,"包括的自動テストスイート（tests/）、高速ヘルスチェッカー（check_code_health.py）、およびWeb自己診断API（/api/code/self_diagnose）の実装","check_code_health.py, tests/*, app/routes/code_inspector.py, app/static/js/app.js",全15テストパス・構文エラー0・0.15秒実行確認,完了
 OMS-014,2026-11-07,d3211e1,表データプラグイン,"学術表スタジオ（Table Studio）プラグイン実装（CSV/TSVパース、学術三本線HTML/LaTeX/Markdown自動生成、本文数値突合、ワンクリック本文挿入）","app/routes/table.py, app/services/table_service.py, tests/test_table_service.py, app/static/js/app.js, app/templates/index.html",全20テスト合格・三本線レンダリング確認,完了
+OMS-015,2026-11-09,373ad0b,プロジェクト完全分離,ドメイン別独立ワークスペース（ProjectStorage）実装による原稿・文献・図表の完全分離サンドボックス化,"app/services/project_storage.py, app/routes/manuscript.py",プロジェクト別ディレクトリ隔離・破損ゼロ確認,完了
+OMS-016,2026-11-09,5db83fc,インポーター強化,Word/MDインポート時の英和対訳（text / text_ja）自動分離と空表示フォールバック保護,"app/services/import_service.py, app/static/js/app.js",構造化・対訳カラム分離確認,完了
+OMS-017,2026-11-10,d4a8bce,アセット配置管理,"図表・テーブル本文配置マネージャー（Asset Placement Manager）、Word/HTML表ネイティブ出力、セッション即時バックアップ","app/static/js/app.js, app/templates/index.html, app/services/export_service.py",配置追跡・三本線Word出力確認,完了
+OMS-018,2026-11-10,eabe866,表エディタ3層化,"学術3層表エディタ（キャプション・本体・脚注）およびスタジオ双方向編集ボタン新設","app/routes/table.py, app/services/table_service.py, app/static/js/app.js",3層構造化・再編集双方向連携確認,完了
+OMS-019,2026-11-10,75ae2ae,重複防止・置換,スマートインプレース置換とセクション間重複登録防止の実装,"app/static/js/app.js",同一表/図の重複排除・既存位置自動置換確認,完了
+OMS-020,2026-11-10,7bc3f40,表スワップ同期,Table 1 ⇄ Table 2 の1クリック相互スワップと本文言及・見出し・アンカー完全連動,"app/routes/manuscript.py, app/services/table_service.py, app/static/js/app.js",相互スワップ・連動更新テスト合格,完了
+OMS-021,2026-11-11,e10443e,テーブル原稿別分離,"原稿（分野）別テーブル完全分離・永続化（tables.json）および分野切替連動更新","app/services/project_storage.py, app/services/table_service.py, app/routes/table.py, app/static/js/app.js, tests/*",全42ファイル・全41テスト合格（0バグ・100%パス）,完了
