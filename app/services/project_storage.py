@@ -64,6 +64,12 @@ class ProjectStorage:
                 with open(p_dir / "figures.json", "w", encoding="utf-8") as f:
                     json.dump([], f)
 
+            if not (p_dir / "tables.json").exists():
+                from app.services.table_service import TableService
+                default_tables = TableService.get_default_tables(domain_id)
+                with open(p_dir / "tables.json", "w", encoding="utf-8") as f:
+                    json.dump(default_tables, f, ensure_ascii=False, indent=2)
+
         # Ensure subdirectories exist
         (p_dir / "uploads").mkdir(parents=True, exist_ok=True)
         return p_dir
@@ -179,6 +185,32 @@ class ProjectStorage:
             json.dump(figures, f, ensure_ascii=False, indent=2)
 
     @classmethod
+    def get_tables(cls, domain_id: Optional[str] = None) -> List[Dict[str, Any]]:
+        """Loads tables list for specified or active domain, initializing with domain defaults if missing."""
+        did = domain_id or cls.get_active_domain_id()
+        p_dir = cls.get_project_dir(did)
+        t_file = p_dir / "tables.json"
+        if t_file.exists():
+            try:
+                with open(t_file, "r", encoding="utf-8") as f:
+                    return json.load(f)
+            except Exception:
+                pass
+
+        from app.services.table_service import TableService
+        default_tables = TableService.get_default_tables(did)
+        cls.save_tables(default_tables, did)
+        return default_tables
+
+    @classmethod
+    def save_tables(cls, tables: List[Dict[str, Any]], domain_id: Optional[str] = None):
+        """Saves tables list for specified or active domain."""
+        did = domain_id or cls.get_active_domain_id()
+        p_dir = cls.get_project_dir(did)
+        with open(p_dir / "tables.json", "w", encoding="utf-8") as f:
+            json.dump(tables, f, ensure_ascii=False, indent=2)
+
+    @classmethod
     def get_uploads_dir(cls, domain_id: Optional[str] = None) -> Path:
         """Returns the isolated uploads directory for a domain."""
         did = domain_id or cls.get_active_domain_id()
@@ -203,6 +235,12 @@ class ProjectStorage:
         if refs:
             with open(custom_dir / "references.json", "w", encoding="utf-8") as f:
                 json.dump(refs, f, ensure_ascii=False, indent=2)
+
+        if not (custom_dir / "tables.json").exists():
+            from app.services.table_service import TableService
+            default_tables = TableService.get_default_tables("custom")
+            with open(custom_dir / "tables.json", "w", encoding="utf-8") as f:
+                json.dump(default_tables, f, ensure_ascii=False, indent=2)
 
         cls.set_active_domain_id("custom")
 

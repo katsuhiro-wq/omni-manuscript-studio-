@@ -47,3 +47,23 @@ def process_table_endpoint():
         return jsonify(result)
     except Exception as e:
         return jsonify({"error": f"CSV解析エラー: {str(e)}"}), 400
+
+
+@table_bp.route("/api/tables", methods=["GET"])
+def get_tables_endpoint():
+    """Returns the registered tables for the active domain."""
+    from app.services.project_storage import ProjectStorage
+    domain_id = request.args.get("domain_id")
+    tables = ProjectStorage.get_tables(domain_id)
+    return jsonify(tables)
+
+
+@table_bp.route("/api/tables/save", methods=["POST"])
+def save_tables_endpoint():
+    """Saves registered tables for the active domain."""
+    from app.services.project_storage import ProjectStorage
+    payload = request.get_json() or {}
+    tables = payload.get("tables", [])
+    domain_id = payload.get("domain_id")
+    ProjectStorage.save_tables(tables, domain_id)
+    return jsonify({"status": "success", "tables": tables})

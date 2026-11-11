@@ -20,6 +20,7 @@ class TestProjectStorage(unittest.TestCase):
         for d in [cls.dir_a, cls.dir_b]:
             if d.exists():
                 shutil.rmtree(d)
+        ProjectStorage.set_active_domain_id("medical")
 
     def test_domain_selection_and_persistence(self):
         """Validates setting and getting valid domain IDs with fallback protection."""
@@ -76,6 +77,32 @@ class TestProjectStorage(unittest.TestCase):
         self.assertEqual(len(loaded_refs_b), 2)
         self.assertEqual(loaded_refs_b[0]["title"], "Reference Beta")
         self.assertEqual(loaded_refs_b[1]["title"], "Beta Paper 2")
+
+    def test_table_isolation_and_persistence(self):
+        """Validates that saving tables in domain A does not affect domain B and built-ins have distinct defaults."""
+        tables_a = [{"id": "t1", "number": "Table 1", "title": "Alpha Demographics"}]
+        tables_b = [{"id": "t2", "number": "Table 1", "title": "Beta AI Benchmarks"}, {"id": "t3", "number": "Table 2", "title": "Beta Ablation"}]
+
+        ProjectStorage.save_tables(tables_a, self.dom_a)
+        ProjectStorage.save_tables(tables_b, self.dom_b)
+
+        loaded_a = ProjectStorage.get_tables(self.dom_a)
+        loaded_b = ProjectStorage.get_tables(self.dom_b)
+
+        self.assertEqual(len(loaded_a), 1)
+        self.assertEqual(loaded_a[0]["title"], "Alpha Demographics")
+
+        self.assertEqual(len(loaded_b), 2)
+        self.assertEqual(loaded_b[0]["title"], "Beta AI Benchmarks")
+
+        # Built-in domains have distinct pre-configured default tables
+        med_tables = ProjectStorage.get_tables("medical")
+        ai_tables = ProjectStorage.get_tables("ai_ml")
+        legal_tables = ProjectStorage.get_tables("legal")
+
+        self.assertTrue(any("Acoustic" in t["title"] or "Stenosis" in t["title"] for t in med_tables))
+        self.assertTrue(any("DocVQA" in t["title"] for t in ai_tables))
+        self.assertTrue(any("Fair Use" in t["title"] for t in legal_tables))
 
 
 if __name__ == "__main__":

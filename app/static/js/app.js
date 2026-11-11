@@ -81,6 +81,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   await loadDomains();
   await loadManuscript();
   await loadReferences();
+  await loadRegisteredTables();
   await runCitationAudit();
 });
 
@@ -208,12 +209,32 @@ async function onDomainChange(domainId) {
     manuscriptData = data.manuscript;
     referencesList = data.references;
 
+    // Synchronize tables and figures with switched domain
+    if (data.tables) {
+      registeredTables = data.tables;
+    } else {
+      await loadRegisteredTables(domainId);
+    }
+    if (data.figures) {
+      cachedFiguresList = data.figures;
+    }
+
     // Reset inspectors to match new domain
     currentCodeContent = "";
     currentCodeFilename = "";
     lastCodeInspectResult = null;
-    currentTableCsv = "";
-    currentTableCaption = "";
+    
+    // Set table studio inputs to domain's Table 1 if available
+    if (registeredTables && registeredTables.length > 0) {
+      const firstTbl = registeredTables[0];
+      currentTableCaption = firstTbl.title || firstTbl.caption || "Table 1";
+      currentTableCsv = firstTbl.csv || "";
+      currentTableFootnote = firstTbl.footnote || "";
+    } else {
+      currentTableCsv = "";
+      currentTableCaption = "";
+      currentTableFootnote = "";
+    }
     lastTableResult = null;
 
     renderManuscriptEditor();
@@ -4220,6 +4241,7 @@ async function executeTableProcessing() {
           markdown: data.markdown_table
         });
       }
+      saveRegisteredTables();
     }
 
     // Update HTML preview container
@@ -4435,40 +4457,36 @@ function insertTableIntoChosenSection() {
    ========================================================================== */
 
 let currentAssetFilter = 'all';
-let registeredTables = [
-  {
-    id: "table_baseline_characteristics",
-    number: "Table 1",
-    title: "Table 1. Baseline Demographic and Clinical Characteristics of the Study Cohort",
-    caption: "コホート全体の患者背景・臨床特性表（N=303、群間比較p値付き）",
-    footnote: "Note: Continuous variables are reported as mean ± SD and compared using two-tailed Welch's t-test; categorical variables are reported as frequency (%) and compared using Pearson's chi-square test. CAD, coronary artery disease; BP, blood pressure.",
-    csv: `Characteristic,Overall Cohort (N=303),Non-CAD (N=164),CAD (N=139),p-value
-Age (years) mean ± SD,54.4 ± 9.0,52.6 ± 9.5,56.6 ± 7.9,<0.001
-Male sex n (%),206 (68.0%),92 (56.1%),114 (82.0%),<0.001
-Resting BP (mm Hg) mean ± SD,131.7 ± 17.6,129.2 ± 16.2,134.6 ± 18.8,0.009
-Serum Cholesterol (mg/dL) mean ± SD,246.7 ± 51.8,242.6 ± 53.5,251.5 ± 49.5,0.137
-Fasting Blood Sugar > 120 mg/dL n (%),45 (14.9%),23 (14.0%),22 (15.8%),0.781
-Maximum Heart Rate (bpm) mean ± SD,149.6 ± 22.9,158.4 ± 19.2,139.3 ± 22.6,<0.001
-Exercise-induced ST depression mean ± SD,1.0 ± 1.2,0.6 ± 0.8,1.6 ± 1.3,<0.001`,
-    markdown: `**Table 1. Baseline Demographic and Clinical Characteristics of the Study Cohort**\n\n| Characteristic | Overall Cohort (N=303) | Non-CAD (N=164) | CAD (N=139) | p-value |\n| :--- | :---: | :---: | :---: | :---: |\n| Age (years), mean ± SD | 54.4 ± 9.0 | 52.6 ± 9.5 | 56.6 ± 7.9 | <0.001 |\n| Male sex, n (%) | 206 (68.0%) | 92 (56.1%) | 114 (82.0%) | <0.001 |\n| Resting BP (mm Hg), mean ± SD | 131.7 ± 17.6 | 129.2 ± 16.2 | 134.6 ± 18.8 | 0.009 |\n| Serum Cholesterol (mg/dL), mean ± SD | 246.7 ± 51.8 | 242.6 ± 53.5 | 251.5 ± 49.5 | 0.137 |\n| Fasting Blood Sugar > 120 mg/dL, n (%) | 45 (14.9%) | 23 (14.0%) | 22 (15.8%) | 0.781 |\n| Maximum Heart Rate (bpm), mean ± SD | 149.6 ± 22.9 | 158.4 ± 19.2 | 139.3 ± 22.6 | <0.001 |\n| Exercise-induced ST depression, mean ± SD | 1.0 ± 1.2 | 0.6 ± 0.8 | 1.6 ± 1.3 | <0.001 |\n\n*Note: Continuous variables are reported as mean ± SD and compared using two-tailed Welch's t-test; categorical variables are reported as frequency (%) and compared using Pearson's chi-square test. CAD, coronary artery disease; BP, blood pressure.*`
-  },
-  {
-    id: "table_model_comparison",
-    number: "Table 2",
-    title: "Table 2. Diagnostic Performance Comparison Across Machine Learning Models",
-    caption: "5分割交差検証による各機械学習モデルの診断精度比較（Accuracy, Sensitivity, Specificity, F1, ROC-AUC）",
-    footnote: "Note: All performance metrics represent out-of-fold evaluations under 5-fold cross-validation (mean values with 95% bootstrap confidence intervals for ROC-AUC).",
-    csv: `Model,Accuracy (%),Sensitivity (%),Specificity (%),F1-Score,ROC-AUC (95% CI)
-LightGBM,82.5%,77.0%,87.2%,0.801,0.903 (0.868–0.933)
-Random Forest,83.8%,79.1%,87.8%,0.818,0.907 (0.871–0.936)
-SVM (RBF Kernel),83.8%,79.9%,87.2%,0.819,0.898 (0.861–0.933)
-Logistic Regression,83.2%,79.9%,86.0%,0.813,0.909 (0.875–0.940)`,
-    markdown: `**Table 2. Diagnostic Performance Comparison Across Machine Learning Models**\n\n| Model | Accuracy (%) | Sensitivity (%) | Specificity (%) | F1-Score | ROC-AUC (95% CI) |\n| :--- | ---: | ---: | ---: | ---: | ---: |\n| LightGBM | 82.5% | 77.0% | 87.2% | 0.801 | 0.903 (0.868–0.933) |\n| Random Forest | 83.8% | 79.1% | 87.8% | 0.818 | 0.907 (0.871–0.936) |\n| SVM (RBF Kernel) | 83.8% | 79.9% | 87.2% | 0.819 | 0.898 (0.861–0.933) |\n| Logistic Regression | 83.2% | 79.9% | 86.0% | 0.813 | 0.909 (0.875–0.940) |\n\n*Note: All performance metrics represent out-of-fold evaluations under 5-fold cross-validation (mean values with 95% bootstrap confidence intervals for ROC-AUC).*`
-  }
-];
-
+let registeredTables = [];
 let cachedFiguresList = [];
 let targetPresetSectionId = null;
+
+async function loadRegisteredTables(domainId = null) {
+  try {
+    const did = domainId || currentDomainId;
+    const url = did ? `/api/tables?domain_id=${encodeURIComponent(did)}` : "/api/tables";
+    const res = await fetch(url);
+    if (res.ok) {
+      registeredTables = await res.json();
+    }
+  } catch (err) {
+    console.warn("Failed to load registered tables:", err);
+  }
+  return registeredTables;
+}
+
+async function saveRegisteredTables(domainId = null) {
+  try {
+    const did = domainId || currentDomainId;
+    await fetch("/api/tables/save", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tables: registeredTables, domain_id: did })
+    });
+  } catch (err) {
+    console.warn("Failed to save registered tables:", err);
+  }
+}
 
 async function openAssetManagerModal(preselectedSectionId = null) {
   targetPresetSectionId = preselectedSectionId;
@@ -4477,12 +4495,15 @@ async function openAssetManagerModal(preselectedSectionId = null) {
   modal.classList.remove("hidden");
 
   try {
-    const res = await fetch("/api/figures");
-    if (res.ok) {
-      cachedFiguresList = await res.json();
+    const [figRes] = await Promise.all([
+      fetch("/api/figures"),
+      loadRegisteredTables(currentDomainId)
+    ]);
+    if (figRes && figRes.ok) {
+      cachedFiguresList = await figRes.json();
     }
   } catch (err) {
-    console.warn("Failed to fetch figures:", err);
+    console.warn("Failed to fetch assets:", err);
   }
 
   renderAssetManagerList();
@@ -4709,25 +4730,29 @@ async function swapTablesAction(numA = 1, numB = 2) {
     manuscriptData = data.manuscript;
 
     // 3. Swap registeredTables metadata
-    const tA = registeredTables.find(t => t.number === `Table ${numA}` || (t.title && t.title.startsWith(`Table ${numA}.`)));
-    const tB = registeredTables.find(t => t.number === `Table ${numB}` || (t.title && t.title.startsWith(`Table ${numB}.`)));
+    if (data.tables && Array.isArray(data.tables)) {
+      registeredTables = data.tables;
+    } else {
+      const tA = registeredTables.find(t => t.number === `Table ${numA}` || (t.title && t.title.startsWith(`Table ${numA}.`)));
+      const tB = registeredTables.find(t => t.number === `Table ${numB}` || (t.title && t.title.startsWith(`Table ${numB}.`)));
 
-    if (tA && tB) {
-      tA.number = `Table ${numB}`;
-      tB.number = `Table ${numA}`;
+      if (tA && tB) {
+        tA.number = `Table ${numB}`;
+        tB.number = `Table ${numA}`;
 
-      tA.title = tA.title.replace(new RegExp(`^Table\\s+${numA}\\.`), `Table ${numB}.`);
-      tB.title = tB.title.replace(new RegExp(`^Table\\s+${numB}\\.`), `Table ${numA}.`);
+        tA.title = tA.title.replace(new RegExp(`^Table\\s+${numA}\\.`), `Table ${numB}.`);
+        tB.title = tB.title.replace(new RegExp(`^Table\\s+${numB}\\.`), `Table ${numA}.`);
 
-      if (tA.markdown) tA.markdown = tA.markdown.replace(new RegExp(`\\*\\*Table\\s+${numA}\\.`), `**Table ${numB}.`);
-      if (tB.markdown) tB.markdown = tB.markdown.replace(new RegExp(`\\*\\*Table\\s+${numB}\\.`), `**Table ${numA}.`);
+        if (tA.markdown) tA.markdown = tA.markdown.replace(new RegExp(`\\*\\*Table\\s+${numA}\\.`), `**Table ${numB}.`);
+        if (tB.markdown) tB.markdown = tB.markdown.replace(new RegExp(`\\*\\*Table\\s+${numB}\\.`), `**Table ${numA}.`);
 
-      // Re-sort registeredTables
-      registeredTables.sort((x, y) => {
-        const nx = parseInt((x.number || '').replace(/\D/g, '') || '99');
-        const ny = parseInt((y.number || '').replace(/\D/g, '') || '99');
-        return nx - ny;
-      });
+        // Re-sort registeredTables
+        registeredTables.sort((x, y) => {
+          const nx = parseInt((x.number || '').replace(/\D/g, '') || '99');
+          const ny = parseInt((y.number || '').replace(/\D/g, '') || '99');
+          return nx - ny;
+        });
+      }
     }
 
     // 4. Update UI textareas

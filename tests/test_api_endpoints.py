@@ -80,6 +80,29 @@ class TestApiEndpoints(unittest.TestCase):
         res_bad = self.client.post("/api/references/add", json={})
         self.assertEqual(res_bad.status_code, 400)
 
+    def test_tables_api(self):
+        """Validates /api/tables and /api/tables/save endpoints."""
+        # 1. Fetch tables for active domain
+        res = self.client.get("/api/tables")
+        self.assertEqual(res.status_code, 200)
+        tables = res.get_json()
+        self.assertIsInstance(tables, list)
+        self.assertGreaterEqual(len(tables), 1)
+
+        # 2. Save modified tables
+        mod_tables = list(tables)
+        mod_tables[0]["caption"] = "Updated Test Caption"
+        res_save = self.client.post("/api/tables/save", json={"tables": mod_tables})
+        self.assertEqual(res_save.status_code, 200)
+        self.assertEqual(res_save.get_json()["status"], "success")
+
+        # 3. Verify domain switch returns isolated tables
+        res_switch = self.client.post("/api/domain/switch", json={"domain_id": "ai_ml"})
+        self.assertEqual(res_switch.status_code, 200)
+        switch_data = res_switch.get_json()
+        self.assertIn("tables", switch_data)
+        self.assertTrue(any("DocVQA" in t["title"] for t in switch_data["tables"]))
+
 
 if __name__ == "__main__":
     unittest.main()

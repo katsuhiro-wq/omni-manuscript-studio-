@@ -1,5 +1,6 @@
 """Manuscript, Reference, and Multi-Domain Management Routes."""
 
+import re
 import json
 from pathlib import Path
 from flask import Blueprint, jsonify, request
@@ -58,6 +59,8 @@ def switch_domain():
     ProjectStorage.set_active_domain_id(domain_id)
     doc = ProjectStorage.get_manuscript(domain_id)
     refs = ProjectStorage.get_references(domain_id)
+    tables = ProjectStorage.get_tables(domain_id)
+    figures = ProjectStorage.get_figures(domain_id)
 
     # Maintain legacy shared files for backward compatibility with export
     try:
@@ -72,7 +75,9 @@ def switch_domain():
         "status": "switched",
         "domain": target_meta,
         "manuscript": doc,
-        "references": refs
+        "references": refs,
+        "tables": tables,
+        "figures": figures
     })
 
 
@@ -294,6 +299,21 @@ def swap_tables():
 
     ProjectStorage.save_manuscript(updated)
 
+    # Also swap metadata in ProjectStorage tables
+    tables = ProjectStorage.get_tables()
+    t_a = next((t for t in tables if t.get("number") == f"Table {table_a}" or (t.get("title") or "").startswith(f"Table {table_a}.")), None)
+    t_b = next((t for t in tables if t.get("number") == f"Table {table_b}" or (t.get("title") or "").startswith(f"Table {table_b}.")), None)
+    if t_a and t_b:
+        t_a["number"], t_b["number"] = f"Table {table_b}", f"Table {table_a}"
+        t_a["title"] = re.sub(rf'^Table\s+{table_a}\.', f'Table {table_b}.', t_a.get("title", ""))
+        t_b["title"] = re.sub(rf'^Table\s+{table_b}\.', f'Table {table_a}.', t_b.get("title", ""))
+        if t_a.get("markdown"):
+            t_a["markdown"] = re.sub(rf'\*\*Table\s+{table_a}\.', f'**Table {table_b}.', t_a["markdown"])
+        if t_b.get("markdown"):
+            t_b["markdown"] = re.sub(rf'\*\*Table\s+{table_b}\.', f'**Table {table_a}.', t_b["markdown"])
+        tables.sort(key=lambda x: int(re.search(r'\d+', x.get("number", "0")).group(0)) if re.search(r'\d+', x.get("number", "0")) else 999)
+        ProjectStorage.save_tables(tables)
+
     from app.routes.audit import record_audit_entry
     record_audit_entry(
         "表番号・参照相互スワップ (Swap Table References)",
@@ -305,6 +325,7 @@ def swap_tables():
         "status": "success",
         "message": f"Table {table_a} と Table {table_b} を完全に入れ替えました（本文言及・表見出しも連動更新）。",
         "manuscript": updated,
+        "tables": tables,
         "table_a": table_a,
         "table_b": table_b
     })
