@@ -105,7 +105,7 @@ python3 check_code_health.py
 ```bash
 python3 run.py
 ```
-ブラウザで **[http://localhost:5001](http://localhost:5001)** を開きます。  
+ブラウザで **[http://localhost:5055](http://localhost:5055)** （または同一LAN上の別端末から **http://192.168.68.51:5055**）を開きます。  
 *(管理者アカウント: `admin` / パスワード: `oms2026`)*
 
 ---

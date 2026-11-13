@@ -37,7 +37,7 @@ python3 demo/heart_disease/scripts/generate_demo_assets.py
 
 ## 🧪 OMS上での実戦活用ステップ（審査員・ユーザー向け体験手順）
 
-OMSを起動（`python3 run.py`）し、ブラウザ（`http://localhost:5001`）で以下の操作を体験できます：
+OMSを起動（`python3 run.py`）し、ブラウザ（`http://localhost:5055` または `http://192.168.68.51:5055`）で以下の操作を体験できます：
 
 ### 1. 📂 原稿の一発インポート
 - 画面上部の **「📂 ファイル読込」** をクリックし、`demo/heart_disease/manuscript/heart_disease_manuscript.md` をドラッグ＆ドロップ。
