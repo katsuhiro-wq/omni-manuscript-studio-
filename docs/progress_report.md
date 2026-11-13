@@ -255,9 +255,9 @@ flowchart TD
 ---
 
 ## 5. 今後のタスク・ロードマップ
-1. **Google Cloud Run 公開デプロイ (次回予定)**:
-   - 既存の [Dockerfile](file:///Users/katsuhiro/omni-manuscript-studio/Dockerfile) を使用した Cloud Run デプロイとパブリックアクセスURLの発行。
-2. **審査員向けデモ動画シナリオ（3分ピッチ）の策定**:
-   - 「ハルシネーションと知財漏洩を防止する学術論文AIエージェント」としての訴求ストーリー構築。
-3. **GitHub デモ資料・操作GIFの整備**:
-   - 操作手順スクリーンショットやGIFアニメーションの追加。
+1. **Google Cloud Run 公開環境構築 (準備完了)**:
+   - [Dockerfile](file:///Users/katsuhiro/omni-manuscript-studio/Dockerfile) によるコンテナ化、[GitHub Actions デプロイワークフロー](file:///Users/katsuhiro/omni-manuscript-studio/.github/workflows/deploy-cloud-run.yml)、および [Cloud Run デプロイガイド](file:///Users/katsuhiro/omni-manuscript-studio/docs/cloud_run_deployment_guide.md) の整備完了。Cloud ShellまたはGitHub Secrets設定により即時発行可能。
+2. **審査員向けデモ動画（3分ピッチ）の収録・提出**:
+   - [3分ピッチ台本 (demo_pitch_script_3min.md)](file:///Users/katsuhiro/omni-manuscript-studio/docs/demo_pitch_script_3min.md) に基づく画面録画（Full HD）とナレーション収録。
+3. **審査員向け提出パッケージ・最終チェック**:
+   - Google AI Challenge 2026 公式応募フォームへのリポジトリURL、デモURL、ピッチ動画リンクの登録。
