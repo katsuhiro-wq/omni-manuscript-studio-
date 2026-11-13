@@ -255,9 +255,12 @@ flowchart TD
 ---
 
 ## 5. 今後のタスク・ロードマップ
-1. **Google Cloud Run 公開環境構築 (準備完了)**:
+1. **実戦デモデータの実機インポート＆使用感検証 (次回実施予定)**:
+   - `demo/heart_disease`（UCI Cleveland心疾患データセット）等のデモ原稿・集計表・図表・解析コードを実際にブラウザ（`http://192.168.68.51:5055`）からインポート。
+   - 新設された「任意アセット相互スワップ」「学術三本線表＆数値自動突合」「Python ASTコード監査」「洗練された新UI」の実際の操作感と執筆体験を一気通貫で検証。
+2. **Google Cloud Run 公開環境構築 (準備完了)**:
    - [Dockerfile](file:///Users/katsuhiro/omni-manuscript-studio/Dockerfile) によるコンテナ化、[GitHub Actions デプロイワークフロー](file:///Users/katsuhiro/omni-manuscript-studio/.github/workflows/deploy-cloud-run.yml)、および [Cloud Run デプロイガイド](file:///Users/katsuhiro/omni-manuscript-studio/docs/cloud_run_deployment_guide.md) の整備完了。Cloud ShellまたはGitHub Secrets設定により即時発行可能。
-2. **審査員向けデモ動画（3分ピッチ）の収録・提出**:
+3. **審査員向けデモ動画（3分ピッチ）の収録・提出**:
    - [3分ピッチ台本 (demo_pitch_script_3min.md)](file:///Users/katsuhiro/omni-manuscript-studio/docs/demo_pitch_script_3min.md) に基づく画面録画（Full HD）とナレーション収録。
-3. **審査員向け提出パッケージ・最終チェック**:
+4. **審査員向け提出パッケージ・最終チェック**:
    - Google AI Challenge 2026 公式応募フォームへのリポジトリURL、デモURL、ピッチ動画リンクの登録。
