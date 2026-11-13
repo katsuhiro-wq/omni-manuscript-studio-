@@ -477,8 +477,47 @@ class TableService:
         doc = copy.deepcopy(manuscript_data)
         sections = doc.get("sections", [])
 
+        if table_a == table_b:
+            return doc
+
+        # If physical position swap is requested, find and swap the table markdown blocks
+        if swap_positions:
+            block_a_info = None
+            block_b_info = None
+            # Regex for table markdown or HTML block
+            tbl_pattern_a = re.compile(rf'(\*\*Table\s+{table_a}\.[\s\S]*?(?:\n\n|\Z))|(<div[^>]*?(?:id=["\']table-{table_a}["\']|class=["\']academic-table-container["\'])[^>]*>[\s\S]*?Table\s+{table_a}[\s\S]*?</div>)')
+            tbl_pattern_b = re.compile(rf'(\*\*Table\s+{table_b}\.[\s\S]*?(?:\n\n|\Z))|(<div[^>]*?(?:id=["\']table-{table_b}["\']|class=["\']academic-table-container["\'])[^>]*>[\s\S]*?Table\s+{table_b}[\s\S]*?</div>)')
+
+            for idx, sec in enumerate(sections):
+                text = sec.get("text", "")
+                m_a = tbl_pattern_a.search(text)
+                if m_a and not block_a_info:
+                    block_a_info = {"sec_idx": idx, "span": m_a.span(), "block": m_a.group(0)}
+                m_b = tbl_pattern_b.search(text)
+                if m_b and not block_b_info:
+                    block_b_info = {"sec_idx": idx, "span": m_b.span(), "block": m_b.group(0)}
+
+            if block_a_info and block_b_info:
+                # If they are in the same section or different sections
+                sec_a = sections[block_a_info["sec_idx"]]
+                sec_b = sections[block_b_info["sec_idx"]]
+                if block_a_info["sec_idx"] == block_b_info["sec_idx"]:
+                    # In same section, replace with unique tokens first
+                    orig_text = sec_a["text"]
+                    tok_a = f"__OMS_TBL_BLOCK_A_{table_a}__"
+                    tok_b = f"__OMS_TBL_BLOCK_B_{table_b}__"
+                    replaced = tbl_pattern_a.sub(tok_a, orig_text, count=1)
+                    replaced = tbl_pattern_b.sub(tok_b, replaced, count=1)
+                    replaced = replaced.replace(tok_a, block_b_info["block"])
+                    replaced = replaced.replace(tok_b, block_a_info["block"])
+                    sec_a["text"] = replaced
+                else:
+                    sec_a["text"] = tbl_pattern_a.sub(block_b_info["block"], sec_a["text"], count=1)
+                    sec_b["text"] = tbl_pattern_b.sub(block_a_info["block"], sec_b["text"], count=1)
+
         temp_token = f"__OMS_SWAP_TABLE_TEMP_TOKEN_{table_a}_{table_b}__"
         temp_anchor = f"__OMS_SWAP_ANCHOR_TEMP_TOKEN_{table_a}_{table_b}__"
+        temp_ja = f"__OMS_SWAP_TABLE_JA_TEMP_{table_a}_{table_b}__"
 
         # 1. Swap in-text references, table titles, and anchors across all sections (EN and JA)
         for sec in sections:
@@ -491,6 +530,11 @@ class TableService:
                 val = re.sub(rf'\bTable\s+{table_a}\b', temp_token, val)
                 val = re.sub(rf'\bTable\s+{table_b}\b', f'Table {table_a}', val)
                 val = re.sub(rf'{temp_token}', f'Table {table_b}', val)
+
+                # Japanese mentions (表A <-> 表B)
+                val = re.sub(rf'表\s*{table_a}(?!\d)', temp_ja, val)
+                val = re.sub(rf'表\s*{table_b}(?!\d)', f'表{table_a}', val)
+                val = re.sub(rf'{temp_ja}', f'表{table_b}', val)
 
                 # Anchor links #table-A <-> #table-B
                 val = re.sub(rf'#table-{table_a}\b', temp_anchor, val)

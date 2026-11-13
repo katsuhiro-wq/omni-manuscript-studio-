@@ -82,7 +82,7 @@ class CodeInspectorService:
                 "import os\n"
                 "import re\n"
                 "\n"
-                "CACHE_DIR = '/Users/katsuhiro/Desktop/confidential_briefs'  # Local absolute path\n"
+                "CACHE_DIR = '/home/researcher/confidential_briefs'  # Local absolute path\n"
                 "\n"
                 "def parse_citations(text):\n"
                 "    # Regular expression for US federal citations\n"

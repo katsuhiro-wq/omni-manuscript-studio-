@@ -6,6 +6,7 @@ from app.services.citation_checker import CitationChecker
 from app.services.gemini_service import GeminiService
 from app.services.graph_service import GraphService
 from app.services.bibtex_parser import BibTeXParser
+from app.services.project_storage import ProjectStorage
 from app.routes.manuscript import get_current_manuscript, get_current_references, MANUSCRIPT_FILE, REFERENCES_FILE
 
 citation_bp = Blueprint("citation", __name__)
@@ -102,11 +103,17 @@ def renumber_citations():
             ref_copy["id"] = new_id
             new_refs.append(ref_copy)
 
-    # Save both
-    with open(MANUSCRIPT_FILE, "w", encoding="utf-8") as f:
-        json.dump(doc, f, ensure_ascii=False, indent=2)
-    with open(REFERENCES_FILE, "w", encoding="utf-8") as f:
-        json.dump(new_refs, f, ensure_ascii=False, indent=2)
+    # Save both to ProjectStorage (isolated domain) and legacy files
+    domain_id = ProjectStorage.get_active_domain_id()
+    ProjectStorage.save_manuscript(doc, domain_id)
+    ProjectStorage.save_references(new_refs, domain_id)
+    try:
+        with open(MANUSCRIPT_FILE, "w", encoding="utf-8") as f:
+            json.dump(doc, f, ensure_ascii=False, indent=2)
+        with open(REFERENCES_FILE, "w", encoding="utf-8") as f:
+            json.dump(new_refs, f, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
 
     return jsonify({
         "status": "success",
@@ -159,8 +166,13 @@ def import_bibtex():
         if doi:
             existing_dois.add(doi)
 
-    with open(REFERENCES_FILE, "w", encoding="utf-8") as f:
-        json.dump(current_refs, f, ensure_ascii=False, indent=2)
+    domain_id = ProjectStorage.get_active_domain_id()
+    ProjectStorage.save_references(current_refs, domain_id)
+    try:
+        with open(REFERENCES_FILE, "w", encoding="utf-8") as f:
+            json.dump(current_refs, f, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
 
     doc = get_current_manuscript()
     graph_data = GraphService.build_citation_graph(doc, current_refs)

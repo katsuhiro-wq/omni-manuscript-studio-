@@ -53,23 +53,23 @@ function updateApiKeyBadge() {
   const admin = getAdminAuth();
 
   if (key) {
-    const masked = key.slice(0, 6) + "..." + key.slice(-4);
+    const masked = key.slice(0, 4) + "..." + key.slice(-3);
     badge.className = "badge badge-success";
     badge.style.background = "";
     badge.style.color = "";
-    badge.innerHTML = `<span style="font-size:10px;">🟢</span> 個人キー接続中 (${masked})`;
+    badge.innerHTML = `<span style="font-size:10px;">🟢</span> BYOK接続 (${masked})`;
     badge.title = "ご自身のGemini APIキーで推論中";
   } else if (admin.username && admin.password) {
     badge.className = "badge";
     badge.style.background = "#137333";
     badge.style.color = "white";
-    badge.innerHTML = `<span style="font-size:10px;">👑</span> Admin 接続中 (Host Gemini)`;
+    badge.innerHTML = `<span style="font-size:10px;">👑</span> Admin`;
     badge.title = "管理者権限（Admin）でホストGeminiキーを利用中";
   } else {
     badge.className = "badge badge-warning";
     badge.style.background = "";
     badge.style.color = "";
-    badge.innerHTML = `<span style="font-size:10px;">⚡</span> デモ動作中（クリックでキー設定またはAdmin認証）`;
+    badge.innerHTML = `<span style="font-size:10px;">⚡</span> デモ動作中`;
     badge.title = "クリックしてAPIキーまたは管理者ログインを設定";
   }
 }
@@ -4643,13 +4643,17 @@ function renderAssetManagerList() {
 
         <div style="display:flex; gap:6px; align-items:center;">
           ${isTable ? `
-            <button class="btn btn-outline btn-sm" onclick="swapTablesAction(${item.number && item.number.includes('1') ? '1, 2' : '2, 1'})" style="font-size:11.5px; padding:3px 8px; color:#1a73e8; border-color:#d2e3fc; background:#f8fafd; font-weight:700;" title="Table 1 と Table 2 の表番号・見出し・本文言及を入れ替える">
-              🔄 ${item.number && item.number.includes('1') ? 'Table 2 と入替' : 'Table 1 と入替'}
+            <button class="btn btn-outline btn-sm" onclick="openSwapAssetModal('table', ${parseInt((item.number || '').replace(/\D/g, '') || '1')})" style="font-size:11.5px; padding:3px 8px; color:#1a73e8; border-color:#d2e3fc; background:#f8fafd; font-weight:700;" title="この表（Table ${item.number || ''}）を他の表と任意に入れ替える">
+              🔄 別の表と入替...
             </button>
             <button class="btn btn-outline btn-sm" onclick="editTableInStudio('${item.id || item.number}')" style="font-size:11.5px; padding:3px 8px; color:#b06000; border-color:#fed7aa; background:#fffaf0; font-weight:700;" title="右パネルの学術表スタジオでタイトル・データ・脚注を再編集">
               ✏️ 表スタジオで編集
             </button>
-          ` : ''}
+          ` : `
+            <button class="btn btn-outline btn-sm" onclick="openSwapAssetModal('figure', ${parseInt((item.number || '').replace(/\D/g, '') || '1')})" style="font-size:11.5px; padding:3px 8px; color:#1a73e8; border-color:#d2e3fc; background:#f8fafd; font-weight:700;" title="この図（${item.number || ''}）を他の図と任意に入れ替える">
+              🔄 別の図と入替...
+            </button>
+          `}
           <button class="btn btn-outline btn-sm" onclick="removeAssetAction('${type}', '${item.id || item.number}')" ${!placedSec ? 'disabled' : ''} style="color:#c5221f; border-color:#fce8e6; background:${placedSec ? '#fef7f6' : '#fafafa'}; font-size:11.5px; padding:3px 8px; font-weight:600;">
             ✕ 本文から外す
           </button>
@@ -4709,16 +4713,129 @@ function editTableInStudio(tableId) {
   alert(`📊 「${tbl.number || '表'}」を学術表スタジオに読み込みました！\n上部のタイトル、CSVデータ、下部の脚注を修正し、「挿入 / 更新 ↵」を押すと本文へ即時反映されます。`);
 }
 
-async function swapTablesAction(numA = 1, numB = 2) {
-  const confirmMsg = `【確認】Table ${numA} と Table ${numB} を入れ替えますか？\n\n・本文中の言及（Table ${numA} ↔ Table ${numB}）が自動更新されます。\n・表タイトルおよび見出し（**Table ${numA}...** ↔ **Table ${numB}...**）が交換されます。\n・三線表アンカーリンク（#table-${numA} ↔ #table-${numB}）も同期されます。\n\n※実行後、自動保存されて即時反映されます。`;
+// --- Arbitrary Asset Swap Controller (Tables & Figures) ---
+
+function openSwapAssetModal(assetType = 'table', preselectNum = null) {
+  const modal = document.getElementById("swapAssetModal");
+  if (!modal) return;
+
+  const radioTable = document.getElementById("swapTypeTable");
+  const radioFigure = document.getElementById("swapTypeFigure");
+  if (assetType === "figure") {
+    if (radioFigure) radioFigure.checked = true;
+  } else {
+    if (radioTable) radioTable.checked = true;
+  }
+
+  populateSwapAssetSelects(assetType, preselectNum);
+  modal.classList.remove("hidden");
+}
+
+function closeSwapAssetModal() {
+  const modal = document.getElementById("swapAssetModal");
+  if (modal) modal.classList.add("hidden");
+}
+
+function onSwapAssetTypeChange() {
+  const radioFigure = document.getElementById("swapTypeFigure");
+  const isFig = radioFigure && radioFigure.checked;
+  populateSwapAssetSelects(isFig ? "figure" : "table");
+}
+
+function populateSwapAssetSelects(assetType = "table", preselectA = null) {
+  const selA = document.getElementById("swapSelectA");
+  const selB = document.getElementById("swapSelectB");
+  const lblA = document.getElementById("lblSwapAssetA");
+  const lblB = document.getElementById("lblSwapAssetB");
+  if (!selA || !selB) return;
+
+  selA.innerHTML = "";
+  selB.innerHTML = "";
+
+  const isTable = (assetType === "table");
+  if (lblA) lblA.textContent = isTable ? "入替元の表 (Table A):" : "入替元の図 (Figure A):";
+  if (lblB) lblB.textContent = isTable ? "入替先の表 (Table B):" : "入替先の図 (Figure B):";
+
+  const items = isTable ? registeredTables : cachedFiguresList;
+  if (!items || items.length === 0) {
+    const opt = document.createElement("option");
+    opt.value = "";
+    opt.textContent = isTable ? "登録された表がありません" : "登録された図がありません";
+    selA.appendChild(opt.cloneNode(true));
+    selB.appendChild(opt);
+    return;
+  }
+
+  items.forEach((item, idx) => {
+    const num = parseInt((item.number || '').replace(/\D/g, '') || String(idx + 1));
+    const title = item.title || item.caption || item.filename || (isTable ? `Table ${num}` : `Figure ${num}`);
+    const label = `${isTable ? 'Table' : 'Figure'} ${num}: ${title.substring(0, 32)}${title.length > 32 ? '...' : ''}`;
+
+    const optA = document.createElement("option");
+    optA.value = num;
+    optA.textContent = label;
+    selA.appendChild(optA);
+
+    const optB = document.createElement("option");
+    optB.value = num;
+    optB.textContent = label;
+    selB.appendChild(optB);
+  });
+
+  // Set default selections
+  const validNums = Array.from(selA.options).map(o => parseInt(o.value)).filter(n => !isNaN(n));
+  if (validNums.length > 0) {
+    const targetA = (preselectA && validNums.includes(preselectA)) ? preselectA : validNums[0];
+    selA.value = targetA;
+    // Pre-select second item for B if available
+    const otherNums = validNums.filter(n => n !== targetA);
+    selB.value = otherNums.length > 0 ? otherNums[0] : targetA;
+  }
+}
+
+async function executeSwapAsset() {
+  const radioFigure = document.getElementById("swapTypeFigure");
+  const assetType = (radioFigure && radioFigure.checked) ? "figure" : "table";
+  const selA = document.getElementById("swapSelectA");
+  const selB = document.getElementById("swapSelectB");
+  const chkPos = document.getElementById("chkSwapPositions");
+
+  if (!selA || !selB || !selA.value || !selB.value) {
+    alert("入れ替え対象のアセットを選択してください。");
+    return;
+  }
+
+  const numA = parseInt(selA.value);
+  const numB = parseInt(selB.value);
+  const swapPositions = chkPos ? chkPos.checked : false;
+
+  if (numA === numB) {
+    alert("入れ替え元と入れ替え先には異なる番号を選択してください。");
+    return;
+  }
+
+  closeSwapAssetModal();
+  await executeSwapAssetDirect(assetType, numA, numB, swapPositions);
+}
+
+async function executeSwapAssetDirect(assetType = "table", numA = 1, numB = 2, swapPositions = false) {
+  const isTable = (assetType === "table");
+  const prefix = isTable ? "Table" : "Figure";
+  const posText = swapPositions ? "\n・本文中の掲載位置（物理ブロック）も相互に入れ替えられます。" : "";
+  const confirmMsg = `【確認】${prefix} ${numA} と ${prefix} ${numB} を入れ替えますか？\n\n・本文中の言及（${prefix} ${numA} ↔ ${prefix} ${numB}）が自動更新されます。\n・見出しおよびタイトルが交換されます。\n・アンカーリンク（#${prefix.toLowerCase()}-${numA} ↔ #${prefix.toLowerCase()}-${numB}）も同期されます。${posText}\n\n※実行後、自動保存されて即時反映されます。`;
+
   if (!confirm(confirmMsg)) return;
 
   try {
-    // 1. Call backend API for server-side persistence
-    const res = await fetch("/api/manuscript/swap-tables", {
+    const res = await fetch("/api/manuscript/swap-assets", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ table_a: numA, table_b: numB })
+      body: JSON.stringify({
+        asset_type: assetType,
+        item_a: numA,
+        item_b: numB,
+        swap_positions: swapPositions
+      })
     });
     const data = await res.json();
     if (!res.ok) {
@@ -4726,36 +4843,12 @@ async function swapTablesAction(numA = 1, numB = 2) {
       return;
     }
 
-    // 2. Update local manuscriptData
+    // Update local state
     manuscriptData = data.manuscript;
+    if (data.tables) registeredTables = data.tables;
+    if (data.figures) cachedFiguresList = data.figures;
 
-    // 3. Swap registeredTables metadata
-    if (data.tables && Array.isArray(data.tables)) {
-      registeredTables = data.tables;
-    } else {
-      const tA = registeredTables.find(t => t.number === `Table ${numA}` || (t.title && t.title.startsWith(`Table ${numA}.`)));
-      const tB = registeredTables.find(t => t.number === `Table ${numB}` || (t.title && t.title.startsWith(`Table ${numB}.`)));
-
-      if (tA && tB) {
-        tA.number = `Table ${numB}`;
-        tB.number = `Table ${numA}`;
-
-        tA.title = tA.title.replace(new RegExp(`^Table\\s+${numA}\\.`), `Table ${numB}.`);
-        tB.title = tB.title.replace(new RegExp(`^Table\\s+${numB}\\.`), `Table ${numA}.`);
-
-        if (tA.markdown) tA.markdown = tA.markdown.replace(new RegExp(`\\*\\*Table\\s+${numA}\\.`), `**Table ${numB}.`);
-        if (tB.markdown) tB.markdown = tB.markdown.replace(new RegExp(`\\*\\*Table\\s+${numB}\\.`), `**Table ${numA}.`);
-
-        // Re-sort registeredTables
-        registeredTables.sort((x, y) => {
-          const nx = parseInt((x.number || '').replace(/\D/g, '') || '99');
-          const ny = parseInt((y.number || '').replace(/\D/g, '') || '99');
-          return nx - ny;
-        });
-      }
-    }
-
-    // 4. Update UI textareas
+    // Update UI textareas
     (manuscriptData.sections || []).forEach(sec => {
       const taEn = document.getElementById(`textarea-en-${sec.id}`);
       if (taEn) taEn.value = sec.text || "";
@@ -4763,25 +4856,31 @@ async function swapTablesAction(numA = 1, numB = 2) {
       if (taJa) taJa.value = sec.text_ja || "";
     });
 
-    // 5. If Table Studio is open, update caption input
-    const capInput = document.getElementById("tableCaptionInput");
-    if (capInput && currentTableCaption) {
-      if (currentTableCaption.includes(`Table ${numA}`)) {
-        currentTableCaption = currentTableCaption.replace(`Table ${numA}`, `Table ${numB}`);
-      } else if (currentTableCaption.includes(`Table ${numB}`)) {
-        currentTableCaption = currentTableCaption.replace(`Table ${numB}`, `Table ${numA}`);
+    // If Table Studio is open and we swapped tables, update caption input
+    if (isTable) {
+      const capInput = document.getElementById("tableCaptionInput");
+      if (capInput && currentTableCaption) {
+        if (currentTableCaption.includes(`Table ${numA}`)) {
+          currentTableCaption = currentTableCaption.replace(`Table ${numA}`, `Table ${numB}`);
+        } else if (currentTableCaption.includes(`Table ${numB}`)) {
+          currentTableCaption = currentTableCaption.replace(`Table ${numB}`, `Table ${numA}`);
+        }
+        capInput.value = currentTableCaption;
       }
-      capInput.value = currentTableCaption;
     }
 
     renderManuscriptEditor();
     renderAssetManagerList();
 
-    alert(`🎉 Table ${numA} と Table ${numB} を完全に入れ替えました！\n本文中の言及（Table ${numA} ↔ Table ${numB}）や表タイトルも連動してすべて同期されました。`);
+    alert(`🎉 ${prefix} ${numA} と ${prefix} ${numB} を完全に入れ替えました！\n本文中の言及（${prefix} ${numA} ↔ ${prefix} ${numB}）や見出しも連動してすべて同期されました。`);
   } catch (err) {
-    console.error("Swap tables error:", err);
+    console.error("Swap assets error:", err);
     alert("エラーが発生しました: " + err.message);
   }
+}
+
+async function swapTablesAction(numA = 1, numB = 2) {
+  return executeSwapAssetDirect("table", numA, numB, false);
 }
 
 

@@ -7,6 +7,7 @@ from app.services.export_service import ExportService
 from app.services.figure_service import FigureService
 from app.services.pubmed_service import PubMedService
 from app.services.citation_checker import CitationChecker
+from app.services.project_storage import ProjectStorage
 from app.routes.manuscript import get_current_manuscript, get_current_references, get_current_domain_id
 
 export_bp = Blueprint("export", __name__)
@@ -104,15 +105,17 @@ def export_oms():
     refs = get_current_references()
     domain_id = get_current_domain_id()
     figs = FigureService.get_figures(domain_id)
+    tables = ProjectStorage.get_tables(domain_id)
     
     project_data = {
         "format": "omni_manuscript_project",
-        "version": "1.0",
+        "version": "1.1",
         "domain": domain_id,
         "exported_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "manuscript": doc,
         "references": refs,
-        "figures": figs
+        "figures": figs,
+        "tables": tables
     }
     
     json_bytes = json.dumps(project_data, ensure_ascii=False, indent=2).encode("utf-8")

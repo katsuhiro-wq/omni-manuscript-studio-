@@ -4,6 +4,7 @@ import os
 import shutil
 from pathlib import Path
 from flask import Blueprint, jsonify, request, send_from_directory
+from werkzeug.utils import secure_filename
 import config
 from app.services.figure_service import FigureService, UPLOADS_DIR
 from app.services.project_storage import ProjectStorage
@@ -86,7 +87,8 @@ def upload_figure():
     if not allowed_file(file.filename):
         return jsonify({"error": "Invalid file extension. Allowed: PNG, JPG, JPEG, WEBP"}), 400
 
-    filename = f"upload_{int(os.times().elapsed)}_{file.filename.replace(' ', '_')}"
+    clean_orig_name = secure_filename(file.filename) or "figure.png"
+    filename = f"upload_{int(os.times().elapsed)}_{clean_orig_name}"
     domain_id = get_current_domain_id()
     project_up_dir = ProjectStorage.get_uploads_dir(domain_id)
     save_path = project_up_dir / filename

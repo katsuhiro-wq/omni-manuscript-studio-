@@ -232,3 +232,91 @@ class FigureService:
             ),
             "source": "デモマルチモーダル推論 (※右上の設定からGemini APIキーを入力すると本番AI推論になります)"
         }
+
+    @classmethod
+    def swap_manuscript_figures(
+        cls,
+        manuscript_data: Dict[str, Any],
+        fig_a: int = 1,
+        fig_b: int = 2,
+        swap_positions: bool = False
+    ) -> Dict[str, Any]:
+        """Swaps two figures (Figure A <-> Figure B) across manuscript text, citations, captions, and anchors."""
+        import copy
+        import re
+        doc = copy.deepcopy(manuscript_data)
+        sections = doc.get("sections", [])
+
+        if fig_a == fig_b:
+            return doc
+
+        # If physical position swap is requested, find and swap figure markdown blocks
+        if swap_positions:
+            fig_pattern_a = re.compile(rf'(!\[Figure\s+{fig_a}[:\.\s][^\n]*\]\([^\n]+\)(?:\s*\*[^\n]+\*)?)|(<div[^>]*?(?:id=["\']figure-{fig_a}["\']|class=["\']academic-figure-container["\'])[^>]*>[\s\S]*?Figure\s+{fig_a}[\s\S]*?</div>)')
+            fig_pattern_b = re.compile(rf'(!\[Figure\s+{fig_b}[:\.\s][^\n]*\]\([^\n]+\)(?:\s*\*[^\n]+\*)?)|(<div[^>]*?(?:id=["\']figure-{fig_b}["\']|class=["\']academic-figure-container["\'])[^>]*>[\s\S]*?Figure\s+{fig_b}[\s\S]*?</div>)')
+
+            block_a_info = None
+            block_b_info = None
+            for idx, sec in enumerate(sections):
+                text = sec.get("text", "")
+                m_a = fig_pattern_a.search(text)
+                if m_a and not block_a_info:
+                    block_a_info = {"sec_idx": idx, "span": m_a.span(), "block": m_a.group(0)}
+                m_b = fig_pattern_b.search(text)
+                if m_b and not block_b_info:
+                    block_b_info = {"sec_idx": idx, "span": m_b.span(), "block": m_b.group(0)}
+
+            if block_a_info and block_b_info:
+                sec_a = sections[block_a_info["sec_idx"]]
+                sec_b = sections[block_b_info["sec_idx"]]
+                if block_a_info["sec_idx"] == block_b_info["sec_idx"]:
+                    orig_text = sec_a["text"]
+                    tok_a = f"__OMS_FIG_BLOCK_A_{fig_a}__"
+                    tok_b = f"__OMS_FIG_BLOCK_B_{fig_b}__"
+                    replaced = fig_pattern_a.sub(tok_a, orig_text, count=1)
+                    replaced = fig_pattern_b.sub(tok_b, replaced, count=1)
+                    replaced = replaced.replace(tok_a, block_b_info["block"])
+                    replaced = replaced.replace(tok_b, block_a_info["block"])
+                    sec_a["text"] = replaced
+                else:
+                    sec_a["text"] = fig_pattern_a.sub(block_b_info["block"], sec_a["text"], count=1)
+                    sec_b["text"] = fig_pattern_b.sub(block_a_info["block"], sec_b["text"], count=1)
+
+        temp_fig = f"__OMS_SWAP_FIG_TEMP_TOKEN_{fig_a}_{fig_b}__"
+        temp_fig_abbr = f"__OMS_SWAP_FIG_ABBR_TEMP_{fig_a}_{fig_b}__"
+        temp_anchor = f"__OMS_SWAP_FIG_ANCHOR_TEMP_{fig_a}_{fig_b}__"
+        temp_ja = f"__OMS_SWAP_FIG_JA_TEMP_{fig_a}_{fig_b}__"
+
+        for sec in sections:
+            for text_key in ("text", "text_ja"):
+                val = sec.get(text_key, "")
+                if not val:
+                    continue
+
+                # 1. In-text mentions (Figure A <-> Figure B)
+                val = re.sub(rf'\bFigure\s+{fig_a}\b', temp_fig, val)
+                val = re.sub(rf'\bFigure\s+{fig_b}\b', f'Figure {fig_a}', val)
+                val = re.sub(rf'{temp_fig}', f'Figure {fig_b}', val)
+
+                # 2. In-text abbreviation (Fig. A <-> Fig. B, Fig A <-> Fig B)
+                val = re.sub(rf'\bFig\.\s+{fig_a}\b', temp_fig_abbr, val)
+                val = re.sub(rf'\bFig\.\s+{fig_b}\b', f'Fig. {fig_a}', val)
+                val = re.sub(rf'{temp_fig_abbr}', f'Fig. {fig_b}', val)
+
+                val = re.sub(rf'\bFig\s+{fig_a}\b', temp_fig_abbr, val)
+                val = re.sub(rf'\bFig\s+{fig_b}\b', f'Fig {fig_a}', val)
+                val = re.sub(rf'{temp_fig_abbr}', f'Fig {fig_b}', val)
+
+                # 3. Japanese mentions (図A <-> 図B)
+                val = re.sub(rf'図\s*{fig_a}(?!\d)', temp_ja, val)
+                val = re.sub(rf'図\s*{fig_b}(?!\d)', f'図{fig_a}', val)
+                val = re.sub(rf'{temp_ja}', f'図{fig_b}', val)
+
+                # 4. Anchor links (#fig-A, #figure-A <-> #fig-B, #figure-B)
+                val = re.sub(rf'#(?:fig|figure)-{fig_a}\b', temp_anchor, val)
+                val = re.sub(rf'#(?:fig|figure)-{fig_b}\b', f'#fig-{fig_a}', val)
+                val = re.sub(rf'{temp_anchor}', f'#fig-{fig_b}', val)
+
+                sec[text_key] = val
+
+        return doc

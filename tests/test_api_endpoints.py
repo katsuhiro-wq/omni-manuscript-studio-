@@ -49,10 +49,22 @@ class TestApiEndpoints(unittest.TestCase):
         self.assertIsInstance(data, list)
 
     def test_export_oms_api(self):
-        """Validates OMS project backup export."""
+        """Validates OMS project backup export including manuscript, references, figures, and tables."""
         res = self.client.get("/api/export/oms")
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res.mimetype, "application/json")
+        data = res.get_json()
+        self.assertIn("manuscript", data)
+        self.assertIn("references", data)
+        self.assertIn("figures", data)
+        self.assertIn("tables", data)
+        self.assertEqual(data.get("version"), "1.1")
+
+    def test_domain_path_traversal_protection(self):
+        """Validates that path traversal in domain_id is rejected."""
+        from app.services.project_storage import ProjectStorage
+        with self.assertRaises(ValueError):
+            ProjectStorage.get_project_dir("../../etc")
 
     def test_add_reference_api(self):
         """Validates adding a new reference and duplicate detection."""

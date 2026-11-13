@@ -253,9 +253,10 @@ def import_document():
 
         doc = parsed.get("manuscript", {})
         refs = parsed.get("references", [])
+        tables = parsed.get("tables", [])
 
         if apply_immediately:
-            ProjectStorage.save_custom_project(filename, doc, refs)
+            ProjectStorage.save_custom_project(filename, doc, refs, tables=tables)
 
             sec_count = len(doc.get("sections", []))
             ref_count = len(refs)
@@ -278,55 +279,124 @@ def import_document():
         return jsonify({"error": f"ファイル解析エラー: {str(e)}"}), 500
 
 
-@manuscript_bp.route("/api/manuscript/swap-tables", methods=["POST"])
-def swap_tables():
-    """Swaps two tables (Table A <-> Table B) across titles, in-text citations, and sections."""
+@manuscript_bp.route("/api/manuscript/swap-assets", methods=["POST"])
+def swap_assets():
+    """Swaps any two registered tables or figures across titles, in-text citations, anchors, and metadata."""
     data = request.get_json() or {}
-    table_a = int(data.get("table_a", 1))
-    table_b = int(data.get("table_b", 2))
+    asset_type = (data.get("asset_type") or "table").lower()
+    item_a = int(data.get("item_a", data.get("table_a", 1)))
+    item_b = int(data.get("item_b", data.get("table_b", 2)))
     swap_positions = bool(data.get("swap_positions", False))
+    domain_id = ProjectStorage.get_active_domain_id()
+
+    if item_a == item_b:
+        return jsonify({"error": "入替元と入替先には異なる番号を指定してください。"}), 400
 
     curr_manuscript = get_current_manuscript()
     if not curr_manuscript:
         return jsonify({"error": "原稿データが見つかりません。"}), 404
 
-    updated = TableService.swap_manuscript_tables(
-        curr_manuscript,
-        table_a=table_a,
-        table_b=table_b,
-        swap_positions=swap_positions
-    )
+    tables = ProjectStorage.get_tables(domain_id)
+    figures = ProjectStorage.get_figures(domain_id)
 
-    ProjectStorage.save_manuscript(updated)
+    if asset_type == "figure":
+        from app.services.figure_service import FigureService
+        updated = FigureService.swap_manuscript_figures(
+            curr_manuscript,
+            fig_a=item_a,
+            fig_b=item_b,
+            swap_positions=swap_positions
+        )
+        ProjectStorage.save_manuscript(updated, domain_id)
 
-    # Also swap metadata in ProjectStorage tables
-    tables = ProjectStorage.get_tables()
-    t_a = next((t for t in tables if t.get("number") == f"Table {table_a}" or (t.get("title") or "").startswith(f"Table {table_a}.")), None)
-    t_b = next((t for t in tables if t.get("number") == f"Table {table_b}" or (t.get("title") or "").startswith(f"Table {table_b}.")), None)
-    if t_a and t_b:
-        t_a["number"], t_b["number"] = f"Table {table_b}", f"Table {table_a}"
-        t_a["title"] = re.sub(rf'^Table\s+{table_a}\.', f'Table {table_b}.', t_a.get("title", ""))
-        t_b["title"] = re.sub(rf'^Table\s+{table_b}\.', f'Table {table_a}.', t_b.get("title", ""))
-        if t_a.get("markdown"):
-            t_a["markdown"] = re.sub(rf'\*\*Table\s+{table_a}\.', f'**Table {table_b}.', t_a["markdown"])
-        if t_b.get("markdown"):
-            t_b["markdown"] = re.sub(rf'\*\*Table\s+{table_b}\.', f'**Table {table_a}.', t_b["markdown"])
-        tables.sort(key=lambda x: int(re.search(r'\d+', x.get("number", "0")).group(0)) if re.search(r'\d+', x.get("number", "0")) else 999)
-        ProjectStorage.save_tables(tables)
+        # Legacy active copy for export compatibility
+        try:
+            with open(MANUSCRIPT_FILE, "w", encoding="utf-8") as f:
+                json.dump(updated, f, ensure_ascii=False, indent=2)
+        except Exception:
+            pass
 
-    from app.routes.audit import record_audit_entry
-    record_audit_entry(
-        "表番号・参照相互スワップ (Swap Table References)",
-        f"Table {table_a} と Table {table_b} の表見出し・本文言及・アンカーを相互入替しました。",
-        user="author"
-    )
+        # Swap metadata in ProjectStorage figures
+        f_a = next((f for f in figures if f.get("number") == f"Figure {item_a}"), None)
+        f_b = next((f for f in figures if f.get("number") == f"Figure {item_b}"), None)
+        if f_a and f_b:
+            f_a["number"], f_b["number"] = f"Figure {item_b}", f"Figure {item_a}"
+            if f_a.get("title"):
+                f_a["title"] = re.sub(rf'^Figure\s+{item_a}\.', f'Figure {item_b}.', f_a["title"])
+            if f_b.get("title"):
+                f_b["title"] = re.sub(rf'^Figure\s+{item_b}\.', f'Figure {item_a}.', f_b["title"])
+            figures.sort(key=lambda x: int(re.search(r'\d+', x.get("number", "0")).group(0)) if re.search(r'\d+', x.get("number", "0")) else 999)
+            ProjectStorage.save_figures(figures, domain_id)
 
-    return jsonify({
-        "status": "success",
-        "message": f"Table {table_a} と Table {table_b} を完全に入れ替えました（本文言及・表見出しも連動更新）。",
-        "manuscript": updated,
-        "tables": tables,
-        "table_a": table_a,
-        "table_b": table_b
-    })
+        from app.routes.audit import record_audit_entry
+        record_audit_entry(
+            "図番号・参照相互スワップ (Swap Figure References)",
+            f"Figure {item_a} と Figure {item_b} の見出し・本文言及・アンカーを相互入替しました。",
+            user="author"
+        )
+
+        return jsonify({
+            "status": "success",
+            "message": f"Figure {item_a} と Figure {item_b} を完全に入れ替えました（本文言及・見出し・アンカーも連動更新）。",
+            "asset_type": "figure",
+            "item_a": item_a,
+            "item_b": item_b,
+            "manuscript": updated,
+            "figures": figures,
+            "tables": tables
+        })
+
+    else:
+        updated = TableService.swap_manuscript_tables(
+            curr_manuscript,
+            table_a=item_a,
+            table_b=item_b,
+            swap_positions=swap_positions
+        )
+        ProjectStorage.save_manuscript(updated, domain_id)
+
+        # Legacy active copy for export compatibility
+        try:
+            with open(MANUSCRIPT_FILE, "w", encoding="utf-8") as f:
+                json.dump(updated, f, ensure_ascii=False, indent=2)
+        except Exception:
+            pass
+
+        # Swap metadata in ProjectStorage tables
+        t_a = next((t for t in tables if t.get("number") == f"Table {item_a}" or (t.get("title") or "").startswith(f"Table {item_a}.")), None)
+        t_b = next((t for t in tables if t.get("number") == f"Table {item_b}" or (t.get("title") or "").startswith(f"Table {item_b}.")), None)
+        if t_a and t_b:
+            t_a["number"], t_b["number"] = f"Table {item_b}", f"Table {item_a}"
+            t_a["title"] = re.sub(rf'^Table\s+{item_a}\.', f'Table {item_b}.', t_a.get("title", ""))
+            t_b["title"] = re.sub(rf'^Table\s+{item_b}\.', f'Table {item_a}.', t_b.get("title", ""))
+            if t_a.get("markdown"):
+                t_a["markdown"] = re.sub(rf'\*\*Table\s+{item_a}\.', f'**Table {item_b}.', t_a["markdown"])
+            if t_b.get("markdown"):
+                t_b["markdown"] = re.sub(rf'\*\*Table\s+{item_b}\.', f'**Table {item_a}.', t_b["markdown"])
+            tables.sort(key=lambda x: int(re.search(r'\d+', x.get("number", "0")).group(0)) if re.search(r'\d+', x.get("number", "0")) else 999)
+            ProjectStorage.save_tables(tables, domain_id)
+
+        from app.routes.audit import record_audit_entry
+        record_audit_entry(
+            "表番号・参照相互スワップ (Swap Table References)",
+            f"Table {item_a} と Table {item_b} の表見出し・本文言及・アンカーを相互入替しました。",
+            user="author"
+        )
+
+        return jsonify({
+            "status": "success",
+            "message": f"Table {item_a} と Table {item_b} を完全に入れ替えました（本文言及・表見出しも連動更新）。",
+            "asset_type": "table",
+            "item_a": item_a,
+            "item_b": item_b,
+            "manuscript": updated,
+            "tables": tables,
+            "figures": figures
+        })
+
+
+@manuscript_bp.route("/api/manuscript/swap-tables", methods=["POST"])
+def swap_tables():
+    """Backwards-compatible wrapper calling swap_assets for tables."""
+    return swap_assets()
 

@@ -39,12 +39,14 @@ class ImportService:
         else:
             references = data.get("references", [])
             figures = data.get("figures", [])
+            tables = data.get("tables", [])
             
         return {
             "type": "oms_project",
             "manuscript": manuscript,
             "references": references,
             "figures": figures,
+            "tables": tables,
             "annotations": manuscript.get("annotations", [])
         }
 

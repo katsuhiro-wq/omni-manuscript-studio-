@@ -93,6 +93,29 @@ class TestTableService(unittest.TestCase):
         self.assertIn("**Table 1. Accuracy**", sec_results["text"])
         self.assertIn("結果を Table 1 に示す。", sec_results["text_ja"])
 
+    def test_swap_tables_with_swap_positions(self):
+        """Validates physical block position swapping between sections."""
+        sample_doc = {
+            "sections": [
+                {
+                    "id": "sec_a",
+                    "text": "Intro text.\n\n**Table 1. Alpha Table**\n| Col1 |\n| Val1 |\n\nPost text A.",
+                    "text_ja": "表1"
+                },
+                {
+                    "id": "sec_b",
+                    "text": "Results text.\n\n**Table 2. Beta Table**\n| Col2 |\n| Val2 |\n\nPost text B.",
+                    "text_ja": "表2"
+                }
+            ]
+        }
+
+        swapped = TableService.swap_manuscript_tables(sample_doc, table_a=1, table_b=2, swap_positions=True)
+        # Table 2's data content should now be in sec_a
+        self.assertIn("Val2", swapped["sections"][0]["text"])
+        # Table 1's data content should now be in sec_b
+        self.assertIn("Val1", swapped["sections"][1]["text"])
+
     def test_swap_tables_api_endpoint(self):
         """Validates /api/manuscript/swap-tables endpoint."""
         app = create_app()
@@ -102,6 +125,29 @@ class TestTableService(unittest.TestCase):
         data = res.get_json()
         self.assertEqual(data["status"], "success")
         self.assertIn("manuscript", data)
+
+    def test_swap_assets_arbitrary_endpoint(self):
+        """Validates generalized /api/manuscript/swap-assets endpoint for tables and figures."""
+        app = create_app()
+        client = app.test_client()
+
+        # 1. Swap tables
+        res_t = client.post("/api/manuscript/swap-assets", json={"asset_type": "table", "item_a": 1, "item_b": 2})
+        self.assertEqual(res_t.status_code, 200)
+        data_t = res_t.get_json()
+        self.assertEqual(data_t["status"], "success")
+        self.assertEqual(data_t["asset_type"], "table")
+
+        # 2. Swap figures
+        res_f = client.post("/api/manuscript/swap-assets", json={"asset_type": "figure", "item_a": 1, "item_b": 2})
+        self.assertEqual(res_f.status_code, 200)
+        data_f = res_f.get_json()
+        self.assertEqual(data_f["status"], "success")
+        self.assertEqual(data_f["asset_type"], "figure")
+
+        # 3. Same item validation error
+        res_err = client.post("/api/manuscript/swap-assets", json={"asset_type": "table", "item_a": 1, "item_b": 1})
+        self.assertEqual(res_err.status_code, 400)
 
 
 

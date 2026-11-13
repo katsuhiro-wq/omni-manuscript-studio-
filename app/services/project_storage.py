@@ -43,6 +43,10 @@ class ProjectStorage:
     @classmethod
     def get_project_dir(cls, domain_id: str) -> Path:
         """Returns the isolated workspace directory for a project, creating/initializing it if needed."""
+        import re
+        if not domain_id or not re.match(r'^[a-zA-Z0-9_-]+$', str(domain_id)):
+            raise ValueError(f"Invalid domain_id: {domain_id}")
+
         p_dir = PROJECTS_DIR / domain_id
         if not p_dir.exists():
             p_dir.mkdir(parents=True, exist_ok=True)
@@ -220,7 +224,7 @@ class ProjectStorage:
         return up_dir
 
     @classmethod
-    def save_custom_project(cls, filename: str, doc: Dict[str, Any], refs: List[Dict[str, Any]]):
+    def save_custom_project(cls, filename: str, doc: Dict[str, Any], refs: List[Dict[str, Any]], tables: Optional[List[Dict[str, Any]]] = None):
         """Saves imported external document into the custom project slot."""
         custom_dir = cls.get_project_dir("custom")
         doc["source_filename"] = filename
@@ -236,7 +240,10 @@ class ProjectStorage:
             with open(custom_dir / "references.json", "w", encoding="utf-8") as f:
                 json.dump(refs, f, ensure_ascii=False, indent=2)
 
-        if not (custom_dir / "tables.json").exists():
+        if tables:
+            with open(custom_dir / "tables.json", "w", encoding="utf-8") as f:
+                json.dump(tables, f, ensure_ascii=False, indent=2)
+        elif not (custom_dir / "tables.json").exists():
             from app.services.table_service import TableService
             default_tables = TableService.get_default_tables("custom")
             with open(custom_dir / "tables.json", "w", encoding="utf-8") as f:

@@ -82,7 +82,14 @@ body {
 .header-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
+}
+
+.header-divider {
+  width: 1px;
+  height: 20px;
+  background: var(--border);
+  margin: 0 4px;
 }
 
 /* Badges */
@@ -217,39 +224,44 @@ body {
 
 /* Panel Header & Tabs */
 .panel-toolbar {
-  padding: 10px 18px;
+  padding: 8px 16px;
   border-bottom: 1px solid var(--border);
   display: flex;
   justify-content: space-between;
   align-items: center;
   background: white;
+  min-height: 48px;
 }
 
 .nav-tabs {
   display: flex;
-  gap: 4px;
+  gap: 2px;
   list-style: none;
+  width: 100%;
 }
 
 .nav-tab {
-  padding: 6px 12px;
-  font-size: 13px;
+  padding: 8px 13px;
+  font-size: 12.5px;
   font-weight: 500;
   color: var(--text-secondary);
-  border-radius: 6px;
+  border-bottom: 2px solid transparent;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: all 0.15s ease;
+  white-space: nowrap;
 }
 
 .nav-tab:hover {
-  background: #f1f3f4;
+  background: #f8f9fa;
   color: var(--text-primary);
+  border-radius: 4px 4px 0 0;
 }
 
 .nav-tab.active {
-  background: var(--primary-light);
+  background: transparent;
   color: var(--primary);
   font-weight: 600;
+  border-bottom: 2px solid var(--primary);
 }
 
 /* Editor Workspace */

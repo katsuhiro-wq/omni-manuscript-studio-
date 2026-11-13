@@ -73,6 +73,36 @@ class TestFigureService(unittest.TestCase):
         self.assertEqual(len(cleared), 0)
         self.assertEqual(len(FigureService.get_figures(self.test_domain)), 0)
 
+    def test_swap_manuscript_figures(self):
+        """Validates mutual swapping of Figure 1 and Figure 2 in references and captions."""
+        sample_doc = {
+            "sections": [
+                {
+                    "id": "results",
+                    "text": "See Figure 1 for ROC curve. ![Figure 1: ROC](fig1.png)\n*Figure 1. ROC analysis*",
+                    "text_ja": "Figure 1 に示す通り。図1を参照。"
+                },
+                {
+                    "id": "discussion",
+                    "text": "As noted in Fig. 2, features are ranked. ![Figure 2: Importance](fig2.png)",
+                    "text_ja": "図2の通り。"
+                }
+            ]
+        }
+
+        swapped = FigureService.swap_manuscript_figures(sample_doc, fig_a=1, fig_b=2)
+        sec_results = swapped["sections"][0]
+        self.assertIn("See Figure 2 for ROC curve.", sec_results["text"])
+        self.assertIn("![Figure 2: ROC](fig1.png)", sec_results["text"])
+        self.assertIn("*Figure 2. ROC analysis*", sec_results["text"])
+        self.assertIn("Figure 2 に示す通り。", sec_results["text_ja"])
+        self.assertIn("図2を参照。", sec_results["text_ja"])
+
+        sec_disc = swapped["sections"][1]
+        self.assertIn("As noted in Fig. 1, features are ranked.", sec_disc["text"])
+        self.assertIn("![Figure 1: Importance](fig2.png)", sec_disc["text"])
+        self.assertIn("図1の通り。", sec_disc["text_ja"])
+
 
 if __name__ == "__main__":
     unittest.main()
