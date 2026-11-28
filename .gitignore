@@ -78,8 +78,10 @@ storage/
 temp_storage/
 /tmp/oms_storage/
 
-# Allow static UI assets if added later in app/static/
+# Allow static UI assets and demo assets
 !app/static/**
+!demo/**
+
 
 # 6. User Custom / Private Data & Notes
 data/user_*
