@@ -178,6 +178,16 @@
   - `domain_id` への英数字・アンダースコア正規表現バリデーション導入によるパストラバーサル防止。
   - ファイルアップロード時の `werkzeug.utils.secure_filename` 適用。
 
+### ⑳ 本番Cloud Runデプロイ成功・CIオールグリーン合格・表スタジオ改善 (OMS-024)
+- **Google Cloud Run 本番デプロイ完了**:
+  - 審査員専用Basic認証（`reviewer` / `demo2026`）および最大2インスタンス課金上限ガードを適用し、東京リージョン（`asia-northeast1`）へ公開配備完了。
+  - 公開URL: `https://omni-manuscript-studio-120216671514.asia-northeast1.run.app`
+- **GitHub Actions CI（Code Health）完全合格**:
+  - `requirements.txt` への `matplotlib`, `numpy`, `markdown` 依存関係追加。
+  - `.gitignore` のデモアセット追跡ルール（`!demo/**`）改善により、クリーンなLinux環境での全45テスト一括パス（0バグ・100%合格・緑バッジ）を達成。
+- **表スタジオ・クイック読込プリセットの導入**:
+  - Table 1（心疾患モデル比較）および Table 2（患者背景）の1クリック読込ボタンを新設し、ファイル選択の手間を完全排除。
+
 ---
 
 ## 3. システムアーキテクチャ
@@ -255,12 +265,13 @@ flowchart TD
 ---
 
 ## 5. 今後のタスク・ロードマップ
-1. **実戦デモデータの実機インポート＆使用感検証 (次回実施予定)**:
-   - `demo/heart_disease`（UCI Cleveland心疾患データセット）等のデモ原稿・集計表・図表・解析コードを実際にブラウザ（`http://192.168.68.51:5055`）からインポート。
-   - 新設された「任意アセット相互スワップ」「学術三本線表＆数値自動突合」「Python ASTコード監査」「洗練された新UI」の実際の操作感と執筆体験を一気通貫で検証。
-2. **Google Cloud Run 公開環境構築 (準備完了)**:
-   - [Dockerfile](file:///Users/katsuhiro/omni-manuscript-studio/Dockerfile) によるコンテナ化、[GitHub Actions デプロイワークフロー](file:///Users/katsuhiro/omni-manuscript-studio/.github/workflows/deploy-cloud-run.yml)、および [Cloud Run デプロイガイド](file:///Users/katsuhiro/omni-manuscript-studio/docs/cloud_run_deployment_guide.md) の整備完了。Cloud ShellまたはGitHub Secrets設定により即時発行可能。
-3. **審査員向けデモ動画（3分ピッチ）の収録・提出**:
+1. **実戦デモデータの実機インポート＆使用感検証 (完了)**:
+   - `demo/heart_disease`（UCI Cleveland心疾患データセット）の原稿・集計表・図表・解析コードを実際にブラウザからインポート。
+   - 「任意アセット相互スワップ」「学術三本線表＆数値自動突合」「Python ASTコード監査」「Word/HTMLエクスポート」の全機能を一気通貫で実走検証・合格。
+2. **Google Cloud Run 公開環境構築 (完了)**:
+   - 審査員専用アクセス統制（Basic認証）＆課金上限ガード付きで東京リージョンに本番稼働完了。
+   - 公開URL: `https://omni-manuscript-studio-120216671514.asia-northeast1.run.app`
+3. **審査員向けデモ動画（3分ピッチ）の収録・提出 (次回実施予定)**:
    - [3分ピッチ台本 (demo_pitch_script_3min.md)](file:///Users/katsuhiro/omni-manuscript-studio/docs/demo_pitch_script_3min.md) に基づく画面録画（Full HD）とナレーション収録。
 4. **審査員向け提出パッケージ・最終チェック**:
    - Google AI Challenge 2026 公式応募フォームへのリポジトリURL、デモURL、ピッチ動画リンクの登録。
