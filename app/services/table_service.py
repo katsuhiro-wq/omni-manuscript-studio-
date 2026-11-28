@@ -47,6 +47,17 @@ class TableService:
                 "Thomson Reuters v. Ross Intel. (2023),D. Del.,AI Model Training,Triable Issue of Fact,Summary Judgment Denied\n"
                 "NYT v. OpenAI (Pending 2024),S.D.N.Y.,LLM Pretraining,Substitutive Retrieval,Pending Motion to Dismiss\n"
             )
+        },
+        "custom": {
+            "title": "Table 1. Diagnostic Performance Comparison Across Machine Learning Models",
+            "caption": "Table 1. Diagnostic performance of machine learning algorithms under 5-fold cross-validation.",
+            "csv": (
+                "Model,Accuracy (%),Sensitivity (%),Specificity (%),F1-Score,ROC-AUC (95% CI)\n"
+                "LightGBM,82.5%,77.0%,87.2%,0.801,0.903 (0.868–0.933)\n"
+                "Random Forest,83.8%,79.1%,87.8%,0.818,0.907 (0.871–0.936)\n"
+                "SVM (RBF Kernel),83.8%,79.9%,87.2%,0.819,0.898 (0.861–0.933)\n"
+                "Logistic Regression,83.2%,79.9%,86.0%,0.813,0.909 (0.875–0.940)\n"
+            )
         }
     }
 

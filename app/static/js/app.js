@@ -4066,9 +4066,23 @@ async function renderTablesInspector(container) {
         </div>
       </div>
 
-      <p style="font-size: 11.5px; color: #5f6368; line-height: 1.45; margin-bottom: 10px;">
+      <p style="font-size: 11.5px; color: #5f6368; line-height: 1.45; margin-bottom: 8px;">
         CSV集計データから学術三本線テーブル（Booktabs）を自動生成し、本文記載の数値（%、p値等）との食い違いを監査します。
       </p>
+
+      <!-- Preset Quick Load Buttons -->
+      <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; background: #f8f9fa; padding: 6px 8px; border-radius: 6px; border: 1px solid #e8eaed;">
+        <span style="font-size: 11px; font-weight: 700; color: #5f6368;">クイック読込:</span>
+        ${registeredTables && registeredTables.length > 0 ? registeredTables.map((t, idx) => `
+          <button class="btn btn-outline btn-sm" onclick="loadRegisteredTableByIndex(${idx})" style="font-size: 10.5px; padding: 2px 7px; background: white; border-color: #1a73e8; color: #1a73e8; font-weight: 600;" title="${escapeHtml(t.caption || t.title)}">
+            📊 ${escapeHtml(t.number || `Table ${idx+1}`)}
+          </button>
+        `).join('') : `
+          <button class="btn btn-outline btn-sm" onclick="loadDomainSampleTable()" style="font-size: 10.5px; padding: 2px 7px; background: white; border-color: #1a73e8; color: #1a73e8; font-weight: 600;">
+            📊 公式サンプル表
+          </button>
+        `}
+      </div>
 
       <!-- ① Table Caption Input (Top) -->
       <div style="margin-bottom: 8px;">
@@ -4164,6 +4178,16 @@ async function loadDomainSampleTable() {
   } catch (e) {
     alert("サンプル表の読み込みに失敗しました: " + e.message);
   }
+}
+
+async function loadRegisteredTableByIndex(idx) {
+  if (!registeredTables || !registeredTables[idx]) return;
+  const t = registeredTables[idx];
+  currentTableCaption = t.title || `${t.number}. ${t.caption}`;
+  currentTableFootnote = t.footnote || "";
+  currentTableCsv = t.csv || "";
+  renderInspectorContent();
+  await executeTableProcessing();
 }
 
 function handleTableFileInput(event) {
