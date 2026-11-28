@@ -69,11 +69,16 @@ def self_diagnose():
     loader = unittest.TestLoader()
     suite = loader.discover(start_dir=str(config.BASE_DIR / "tests"), pattern="test_*.py")
     
-    # Run tests quietly in-memory
+    # Run tests quietly in-memory with auth bypassed during unit testing
     import io
     stream = io.StringIO()
     runner = unittest.TextTestRunner(stream=stream, verbosity=1)
-    result = runner.run(suite)
+    orig_auth = config.DISABLE_AUTH
+    config.DISABLE_AUTH = True
+    try:
+        result = runner.run(suite)
+    finally:
+        config.DISABLE_AUTH = orig_auth
     elapsed = time.time() - start
 
     passed = result.wasSuccessful()

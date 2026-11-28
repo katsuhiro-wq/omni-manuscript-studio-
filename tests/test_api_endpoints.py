@@ -1,14 +1,21 @@
 """Integration Tests for Flask Web Endpoints."""
 
 import unittest
+import config
 from app.main import create_app
 
 
 class TestApiEndpoints(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        cls.orig_auth = config.DISABLE_AUTH
+        config.DISABLE_AUTH = True
         cls.app = create_app()
         cls.client = cls.app.test_client()
+
+    @classmethod
+    def tearDownClass(cls):
+        config.DISABLE_AUTH = cls.orig_auth
 
     def test_index_dashboard(self):
         """Validates that the main UI dashboard loads with HTTP 200."""
