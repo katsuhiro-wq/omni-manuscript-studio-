@@ -93,7 +93,7 @@ class ProjectStorage:
                         custom_name = meta.get("filename", custom_name)
                 except Exception:
                     pass
-            domains.insert(0, {
+            domains.append({
                 "id": "custom",
                 "name": f"📄 {custom_name}（インポート原稿）",
                 "subtitle": "外部インポートされたカスタム論文原稿",
@@ -114,7 +114,7 @@ class ProjectStorage:
                         return active
             except Exception:
                 pass
-        return all_domains[0]["id"] if all_domains else "medical"
+        return "medical"
 
     @classmethod
     def set_active_domain_id(cls, domain_id: str):

@@ -196,7 +196,13 @@ def reset_to_sample():
     """Resets active manuscript and references to current domain's pristine defaults."""
     domain_id = ProjectStorage.get_active_domain_id()
     if domain_id == "custom":
-        return jsonify({"error": "カスタムインポート原稿はリセットできません。"}), 400
+        # Purge custom imported project and revert back to medical default
+        custom_dir = ProjectStorage.get_project_dir("custom")
+        if custom_dir.exists():
+            import shutil
+            shutil.rmtree(custom_dir, ignore_errors=True)
+        ProjectStorage.set_active_domain_id("medical")
+        domain_id = "medical"
 
     p_dir = ProjectStorage.get_project_dir(domain_id)
     source_dir = DOMAINS_DIR / domain_id

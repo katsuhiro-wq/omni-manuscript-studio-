@@ -1474,14 +1474,24 @@ async function renderAuditTrailTab(container) {
 
 // Reset Demo Data
 async function resetDemoData() {
-  if (!confirm("現在の分野の原稿および参考文献ライブラリを初期のデモ状態にリセットしますか？")) return;
-  const res = await fetch("/api/manuscript/reset_sample", { method: "POST" });
-  const data = await res.json();
-  manuscriptData = data.manuscript;
-  referencesList = data.references;
-  renderManuscriptEditor();
-  await runCitationAudit();
-  alert("デモデータを初期状態に復元しました！");
+  if (!confirm("現在の原稿および参考文献ライブラリを初期のデモ状態にリセットしますか？")) return;
+  try {
+    const res = await fetch("/api/manuscript/reset_sample", { method: "POST" });
+    const data = await res.json();
+    if (!res.ok) {
+      alert("リセット失敗: " + (data.error || "エラーが発生しました"));
+      return;
+    }
+    currentDomainId = "medical";
+    manuscriptData = data.manuscript;
+    referencesList = data.references;
+    await loadDomains();
+    renderManuscriptEditor();
+    await runCitationAudit();
+    alert("デモデータを初期状態に復元しました！");
+  } catch (err) {
+    alert("リセットエラー: " + err.message);
+  }
 }
 
 // Settings & Authorization Modal Helpers
